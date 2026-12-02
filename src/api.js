@@ -55,12 +55,18 @@ export function parseText(formText, linksText, typesText, assessmentText) {
 // Returns a fresh model when the presets differ from the ones already baked in,
 // null when there is nothing to do - so the caller can dispatch unconditionally
 // without looping.
+// A CSV with at least one row under its header. The overlay sends a header-only
+// form for a hub with no drivers, so a non-blank string is not enough.
+export function hasRows(text) {
+  return typeof text === 'string' && text.trim().split(/\r?\n/).length > 1;
+}
+
 export function rebuild(presets) {
   const list = Object.values(presets || {});
   const key = JSON.stringify(list);
   if (key === applied) return null;
   // links + an assessment is one job at two stages, not an estimate-only model
-  if (raw.links) model = engine.buildModel(raw.form, raw.links, raw.types, list, raw.assessment, zoneAlias);
+  if (raw.links || hasRows(raw.form)) model = engine.buildModel(raw.form, raw.links, raw.types, list, raw.assessment, zoneAlias);
   else if (raw.assessment) model = engine.buildEstimate(raw.assessment, raw.types, list, zoneAlias);
   else if (raw.empty) model = engine.buildEmpty(raw.empty, raw.types, list);
   else return null;

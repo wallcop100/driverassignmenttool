@@ -87,7 +87,10 @@ export const drivers = makeDomain({
     api.setDriverExtras({ compositions: msg.compositions, elements: msg.elements });
     if (!msg.links?.trim() && !msg.assessment?.trim()) return api.parseEmpty(msg.focusZone, types);
     try {
-      return msg.assessment && !msg.links?.trim()
+      // Drivers with no cables yet ("4 of this driver in this hub") still come in
+      // the form, and the estimate builder takes no form, so they go through
+      // parseText, which lands on the estimate with the drivers kept (P6248).
+      return msg.assessment && !msg.links?.trim() && !api.hasRows(msg.form)
         ? api.parseEstimate(msg.assessment, types)
         : api.parseText(msg.form, msg.links, types, msg.assessment);
     } catch (e) {

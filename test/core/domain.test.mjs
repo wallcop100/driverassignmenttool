@@ -60,3 +60,32 @@ test('a hub and a panel each offer their own layout; the neutral contract offers
   assert.equal(drivers.spaceLayout, true, 'a PSU hub is a space to lay out');
   assert.equal(lcp.spaceLayout, true, 'a panel\'s modules are arranged into its ways');
 });
+
+// P6248 (MHC, set 110280): twelve drivers on the hub, no cables yet, and an
+// assessment. The estimate builder takes no form, so the drivers were dropped and
+// the hub opened on "No drivers in MHC yet".
+test('a hub with drivers, no cables and an assessment keeps its drivers', () => {
+  const form = [
+    '"Pullzone","ParentElementRef","ElementRef","ElementName","ElementTypeRef","ElementTypeName","CurrentNodePowerInfo","Node","ToEntityType","ToEntityRefs","ControlGroup"',
+    '"MHC","","E50023","","ET-PictureLightDriver-01","EldoLED - DualDrive 562/A","","OP.1","","",""',
+    '"MHC","","E50025","","ET-CCR-D-350-1CH-01","SoloDrive 360/A","","OP.1","","",""',
+  ].join('\r\n');
+  const assessment = [
+    '"Link_SecondaryPowerRef","LocationName","ControlTypeRef","ControlGrouptext","PositionTypeRef","SumQuantity","CC/CV","CV_Voltage","CC_Current","SumVf","SumPower"',
+    '"P6248","CORRIDOR (MH)","DALI","L102-L-02","W3","3","CC","","0.35","69","24"',
+  ].join('\r\n');
+  const links = '"Pullzone","LinkRef"';
+  const types = [
+    '"ElementTypeRef","ElementTypeName","MaxPower(W)","CurrentRange","OutputVoltage(V)","NodeMaxPower(W)","NodeMaxForwardVoltage(fV)","NodeCurrent","ControlType","BallastCountPerUoM","Channels","Parameters","IsTBC","IsPropertiesTBC"',
+    '"ET-CCR-D-350-1CH-01","SoloDrive 360/A","30","0.35","","","55","","DALI","1","1","{<OP.1}","",""',
+  ].join('\r\n');
+  const msg = { form, links: '', assessment, focusZone: 'MHC', context: { hubRef: 'P6248', hubLabel: 'MHC' } };
+  const model = drivers.parseInit(msg, types);
+  assert.equal(model.mode, 'estimate');
+  assert.deepEqual(model.drivers.map((d) => d.ref).sort(), ['E50023', 'E50025']);
+  assert.ok(model.requirements.length > 0);
+  // a header-only links block is no cables too
+  assert.equal(drivers.parseInit({ ...msg, links }, types).drivers.length, 2);
+  // and a hub with no drivers still opens on the plain estimate
+  assert.equal(drivers.parseInit({ ...msg, form: '' }, types).drivers.length, 0);
+});
