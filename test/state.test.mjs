@@ -489,3 +489,19 @@ test('a resumed session still sweeps the banned node out of LinksMap', async () 
   assert.equal(back.fixNodeSyntax, true);
   delete globalThis.localStorage;
 });
+
+test('RESTORE adds drivers the host sends that the saved session never had', () => {
+  // saved while the tool dropped P6248's drivers: nothing to restore them from
+  const empty = { ...model, drivers: [], baseline: {}, originalRows: [] };
+  const fresh = { ...model, originalRows: [{ ElementRef: 'D', Node: 'OP.1' }, { ElementRef: 'D', Node: 'OP.2' }] };
+  const r = reducer(initialState, { type: 'RESTORE', saved: { model: empty, assignments: {} }, fresh });
+  assert.deepEqual(r.model.drivers.map((d) => d.ref), model.drivers.map((d) => d.ref));
+  assert.deepEqual(Object.keys(r.model.baseline).sort(), Object.keys(model.baseline).sort());
+  assert.deepEqual(Object.keys(r.assignments).sort(), Object.keys(model.baseline).sort());
+  assert.equal(r.model.originalRows.length, 2);
+  // a driver already in the saved model keeps its saved work, and is not doubled
+  const work = { ...model, drivers: model.drivers };
+  const kept = reducer(initialState, { type: 'RESTORE', saved: { model: work, assignments: { x: 1 } }, fresh });
+  assert.equal(kept.model.drivers.length, model.drivers.length);
+  assert.deepEqual(kept.assignments, { x: 1 });
+});

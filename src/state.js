@@ -434,15 +434,32 @@ export function reducer(state, action) {
       // the host's fresh copy always wins, or a session saved before a hub had
       // them (or under an older reading of them) hides them for good.
       const fresh = action.fresh;
+      // Drivers the host sends that the saved model never had are design data,
+      // not work, so they join it with their own baseline. A session saved while
+      // the tool dropped a cable-less hub's drivers (P6248) otherwise hid them for
+      // good. One the person deleted is still in the saved model, so stays deleted.
+      const savedModel = action.saved.model;
+      const known = new Set((savedModel.drivers ?? []).map((d) => d.ref));
+      const joined = (fresh?.drivers ?? []).filter((d) => !known.has(d.ref));
+      const joinedRefs = new Set(joined.map((d) => d.ref));
+      const ownKey = (k) => joinedRefs.has(k.slice(0, k.lastIndexOf('|')));
+      const joinedBase = Object.fromEntries(Object.entries(fresh?.baseline ?? {}).filter(([k]) => ownKey(k)));
       const model = fresh ? {
-        ...action.saved.model,
+        ...savedModel,
+        ...(joined.length ? {
+          drivers: [...(savedModel.drivers ?? []), ...joined],
+          baseline: { ...(savedModel.baseline ?? {}), ...joinedBase },
+          originalRows: [...(savedModel.originalRows ?? []),
+            ...(fresh.originalRows ?? []).filter((r) => joinedRefs.has(r.ElementRef))],
+          fieldnames: savedModel.originalRows?.length ? savedModel.fieldnames : fresh.fieldnames,
+        } : {}),
         requirements: fresh.requirements ?? [],
-        zones: [...new Set([...(action.saved.model.zones ?? []), ...(fresh.zones ?? [])])].sort(),
-      } : action.saved.model;
+        zones: [...new Set([...(savedModel.zones ?? []), ...(fresh.zones ?? [])])].sort(),
+      } : savedModel;
       return {
         ...initialState,
         model,
-        assignments: action.saved.assignments,
+        assignments: { ...cloneAssignments(joinedBase), ...action.saved.assignments },
         addedDrivers: action.saved.addedDrivers ?? [],
         deletedDrivers: action.saved.deletedDrivers ?? [],
         fixNodeSyntax: !!action.saved.fixNodeSyntax,
