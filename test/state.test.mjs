@@ -489,3 +489,20 @@ test('a resumed session still sweeps the banned node out of LinksMap', async () 
   assert.equal(back.fixNodeSyntax, true);
   delete globalThis.localStorage;
 });
+
+test('zoneStats: unrated drivers stay out of usage and are counted', () => {
+  const m = {
+    zones: ['Z'], inventory: [],
+    drivers: [
+      { ref: 'A', zone: 'Z', maxPowerW: 100, nodes: [{ name: 'A-1' }] },
+      { ref: 'B', zone: 'Z', maxPowerW: null, undetermined: true, nodes: [{ name: 'B-1' }] },
+    ],
+    links: [{ ref: 'L1', zone: 'Z', loadW: 50 }, { ref: 'L2', zone: 'Z', loadW: 30 }],
+  };
+  const a = { [st.keyOf('A', 'A-1')]: { refs: ['L1'] }, [st.keyOf('B', 'B-1')]: { refs: ['L2'] } };
+  const s = st.zoneStats('Z', m, a, [], [], []);
+  assert.equal(s.pct, 50);
+  assert.equal(s.capacity, 100);
+  assert.equal(s.unratedDrivers, 1);
+  assert.equal(s.unratedLoad, 30);
+});

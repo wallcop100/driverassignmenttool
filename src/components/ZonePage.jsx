@@ -135,6 +135,11 @@ export default function ZonePage({ state, dispatch, zone, onResetToCurrentSet })
         <span className={`fw-semibold ${stats.pct > 100 ? 'text-danger' : 'text-secondary'}`}>
           {stats.pct}% usage
         </span>
+        {stats.unratedDrivers > 0 && (
+          <Tooltip content={`Usage covers rated drivers only. ${stats.unratedDrivers} driver${stats.unratedDrivers === 1 ? ' has' : 's have'} no rating, so ${stats.unratedLoad.toFixed(0)}W of cables on ${stats.unratedDrivers === 1 ? 'it is' : 'them are'} not in the total.`}>
+            <span className="badge badge-warn">{stats.unratedDrivers} unrated, not in usage</span>
+          </Tooltip>
+        )}
         {allTray.length > 0 && (
           <Tooltip content="Cables not yet assigned to any driver node">
             <span className="badge badge-tray">{allTray.length} tray</span>

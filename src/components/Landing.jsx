@@ -83,7 +83,8 @@ export default function Landing({ state, dispatch }) {
           const over = metric === 'capacity' && z.pct > 100;
           const label = metric === 'completion'
             ? `${z.completionPct}% · ${z.assignedCount}/${z.cableCount} cables`
-            : `${z.pct}% · ${z.load.toFixed(0)}/${z.capacity.toFixed(0)}W`;
+            : `${z.pct}% · ${z.load.toFixed(0)}/${z.capacity.toFixed(0)}W`
+              + (z.unratedDrivers ? ` · ${z.unratedDrivers} unrated not counted` : '');
           return (
           <button key={z.zone}
             className="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3"
@@ -94,7 +95,7 @@ export default function Landing({ state, dispatch }) {
               <div className={`progress-bar ${over ? 'bg-danger' : ''}`}
                 style={{ width: `${Math.min(val, 100)}%`, background: over ? undefined : accent }} />
             </div>
-            <span className="text-secondary small flex-shrink-0" style={{ width: 130 }}>
+            <span className="text-secondary small flex-shrink-0" style={{ minWidth: 130 }}>
               {label}
             </span>
             {z.assessed && (

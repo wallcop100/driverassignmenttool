@@ -714,9 +714,18 @@ export function zoneStats(zone, model, assignments, addedDrivers, flags, deleted
   const refs = new Set(drivers.map((d) => d.ref));
   let load = 0;
   let capacity = 0;
+  // Unrated drivers (no max power) have no capacity, so their cables stay out of
+  // the usage ratio; they are counted separately so the total says what it leaves out.
+  let unratedDrivers = 0;
+  let unratedLoad = 0;
   for (const d of drivers) {
+    if (d.undetermined || d.maxPowerW == null) {
+      unratedDrivers += 1;
+      unratedLoad += driverLoad(d, assignments, links);
+      continue;
+    }
     load += driverLoad(d, assignments, links);
-    if (d.maxPowerW != null) capacity += d.maxPowerW;
+    capacity += d.maxPowerW;
   }
   // completion = share of ALL the zone's cables that are placed (incl. undetermined)
   const assigned = assignedRefs(assignments);
@@ -730,6 +739,8 @@ export function zoneStats(zone, model, assignments, addedDrivers, flags, deleted
     cableCount: cables.length,
     load,
     capacity,
+    unratedDrivers,
+    unratedLoad,
     fails: zoneFlags.filter((f) => f.level === 'FAIL' || f.level === 'MISMATCH').length,
     warns: zoneFlags.filter((f) => f.level === 'WARN').length,
   };
