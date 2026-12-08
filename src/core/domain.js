@@ -82,7 +82,7 @@ export const NEUTRAL = {
   validate: async () => ({ flags: [] }),
   eligibility: async () => null,
 
-  // The DataJoin overlay this build was written against: { version, where, file }.
+  // The DataJoin overlay this build was written against: { version, where }.
   // `null` means the tool has nothing to check the host's version against.
   overlay: null,
 

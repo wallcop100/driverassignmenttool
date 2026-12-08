@@ -103,10 +103,10 @@ test('the message prefix is per tool, so two embeds cannot swallow each other', 
 });
 
 test('overlay version: agreement is silent, drift says which way', () => {
-  const want = { version: '1.12', where: 'DJ 101681', file: 'sysex-overlay-DJ101681.sql' };
+  const want = { version: '1.12', where: 'DJ 101681' };
   assert.equal(overlayNotice('1.12', want), null);
   assert.equal(overlayNotice('1.12', null), null);           // a tool with no overlay to check
-  assert.match(overlayNotice(undefined, want), /older than V1\.12.*Update the overlay from sysex-overlay-DJ101681\.sql/);
+  assert.match(overlayNotice(undefined, want), /older than V1\.12.*Update the overlay to the latest revision/);
   assert.match(overlayNotice('1.11', want), /is V1\.11.*expects V1\.12/);
   assert.match(overlayNotice('1.9', want), /is V1\.9/);     // numeric, not string, comparison
   assert.match(overlayNotice('1.13', want), /newer than the V1\.12/);
@@ -122,10 +122,10 @@ test('the overlay file states the version the tool expects', async () => {
 });
 
 test('only a newer overlay offers a reload, and the reload keeps the query', () => {
-  const want = { version: '1.14' };
-  assert.equal(toolIsBehind('1.15', want), true);
-  assert.equal(toolIsBehind('1.14', want), false);
-  assert.equal(toolIsBehind('1.13', want), false);   // that one needs the overlay updated instead
+  const want = { version: '1.15' };
+  assert.equal(toolIsBehind('1.16', want), true);
+  assert.equal(toolIsBehind('1.15', want), false);
+  assert.equal(toolIsBehind('1.14', want), false);   // that one needs the overlay updated instead
   assert.equal(toolIsBehind(undefined, want), false);
   const u = new URL(freshUrl('https://x.io/driverassignmenttool/api/?parentOrigin=https%3A%2F%2Fk.co&t=1', 42));
   assert.equal(u.searchParams.get('parentOrigin'), 'https://k.co');

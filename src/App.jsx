@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import * as api from './api.js';
 import { DomainProvider } from './core/domain.js';
 import driversDomain from './drivers/domain.js';
@@ -17,6 +17,7 @@ import Landing from './components/Landing.jsx';
 import Tutorial from './components/Tutorial.jsx';
 import ZonePage from './components/ZonePage.jsx';
 import * as embed from './embed.js';
+import { withTrialLoads } from './engine.js';
 import DesignDbRefresh from './components/DesignDbRefresh.jsx';
 import { LabelContext } from './labelContext.js';
 import { clearSession, loadPrefs, loadSession, loadTypeExtras, loadTypes, savePrefs, saveSession, setSessionKey } from './persist.js';
@@ -48,6 +49,9 @@ export default function App({ domain = driversDomain }) {
   const [notice, setNotice] = useState(null);
   const [behind, setBehind] = useState(false);   // offer a reload on the notice
   const [fatal, setFatal] = useState(null);
+  // Load check: never saved. Warnings and eligibility read `checked`; patches and exports read `model`.
+  const [trial, setTrial] = useState({});
+  const checked = useMemo(() => withTrialLoads(model, trial), [model, trial]);
   const companion = useCompanion();
   // The shared catalogue, once per tab; a change to it re-renders every picker and match.
   useSyncExternalStore(onSharedParts, sharedSnapshot);
@@ -186,11 +190,11 @@ export default function App({ domain = driversDomain }) {
   useEffect(() => {
     if (!model) return;
     let stale = false;
-    domain.validate(model, assignments, addedDrivers, { allowLocal: state.prefs.allowLocal })
+    domain.validate(checked, assignments, addedDrivers, { allowLocal: state.prefs.allowLocal })
       .then((r) => !stale && dispatch({ type: 'SET_FLAGS', flags: r.flags }))
       .catch(console.error);
     return () => { stale = true; };
-  }, [model, assignments, addedDrivers, state.prefs.allowLocal]);
+  }, [checked, assignments, addedDrivers, state.prefs.allowLocal]);
 
   // One eligibility fetch per zone/state change powers dim-the-impossible,
   // fill-node, target counts and orphan detection.
@@ -198,11 +202,11 @@ export default function App({ domain = driversDomain }) {
   useEffect(() => {
     if (!model || !zone) return;
     let stale = false;
-    domain.eligibility(model, zone, assignments, addedDrivers)
+    domain.eligibility(checked, zone, assignments, addedDrivers)
       .then((r) => !stale && dispatch({ type: 'SET_ELIGIBILITY', eligibility: r }))
       .catch(console.error);
     return () => { stale = true; };
-  }, [model, zone, assignments, addedDrivers]);
+  }, [checked, zone, assignments, addedDrivers]);
 
   // best-fit green nodes = intersection of the selection's eligible nodes
   useEffect(() => {
@@ -280,13 +284,14 @@ export default function App({ domain = driversDomain }) {
         ? () => dispatch({ type: 'SET_VIEW', view: { page: state.view.from === 'estimate' ? 'estimate' : 'zone', zone: state.view.zone } })
         : null} />;
   } else if (state.view.page === 'estimate') {
-    screen = <EstimatePage state={state} dispatch={dispatch} zone={state.view.zone} />;
+    screen = <EstimatePage state={state} dispatch={dispatch} zone={state.view.zone}
+      trial={trial} setTrial={setTrial} />;
   } else if (state.view.page === 'drivers' || state.view.page === 'types') {
     // One screen. With a hub it adds a driver to it; without one it is the
     // catalogue. 'types' is kept as a route because saved views point at it.
     screen = <TypesPage state={state} dispatch={dispatch} zone={state.view.zone ?? null} />;
   } else if (state.view.page === 'zone') {
-    screen = <ZonePage state={state} dispatch={dispatch} zone={state.view.zone}
+    screen = <ZonePage state={state} dispatch={dispatch} zone={state.view.zone} trial={trial} setTrial={setTrial}
       onResetToCurrentSet={embedded ? resetToCurrentSet : null} />;
   } else {
     screen = <Landing state={state} dispatch={dispatch} />;

@@ -19,7 +19,7 @@ export default function Block({ link, linkRef, flags: placed = [], pending, sele
   const solid = fail || mismatch; // both get a solid fill - equally serious, not a subtle ring
   const cls = ['cable-block', fail && 'is-fail', !fail && mismatch && 'is-mismatch',
     !fail && !mismatch && warn && 'is-warn', pending && 'is-pending', selected && 'is-selected',
-    !link && 'is-unknown'].filter(Boolean).join(' ');
+    !link && 'is-unknown', link?.trial && 'is-trial'].filter(Boolean).join(' ');
   // proportional to load for the packing visual, but only a *minimum* so the
   // label/fV text is never clipped - the block grows to fit its content.
   const minWidth = link?.loadW ? Math.max(46, Math.min(link.loadW * 5, 220)) : 56;
@@ -32,6 +32,7 @@ export default function Block({ link, linkRef, flags: placed = [], pending, sele
   const detailLines = link
     ? [`${ref}`,
        `${link.loadW ?? '?'}W · ${link.powerType ?? 'no type'}`,
+       link.trial ? 'Checking another load - not the design figure' : null,
        !link.powerType ? 'No SecondaryPowerType declared - check the Links CSV' : null,
        link.fvV != null ? `${link.fvV}fV` : null,
        link.currentA != null ? `${link.currentA}A` : null,

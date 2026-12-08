@@ -5,11 +5,14 @@ import {
   keyOf, linksByRef, linksForNode, orphanClusters, zoneAccent, zoneControlGroups, zoneStats,
 } from '../state.js';
 import DriverBin from './DriverBin.jsx';
+import { withTrialLoads } from '../engine.js';
 import IssuesBadge from './IssuesBadge.jsx';
 import LabelConfig from './LabelConfig.jsx';
+import { LoadCheckBanner, LoadCheckDialog, loadTypes } from './LoadCheck.jsx';
 import ReviewModal from './ReviewModal.jsx';
 import Search from './Search.jsx';
 import SetupNotice from './SetupNotice.jsx';
+import ViewMenu from './ViewMenu.jsx';
 import ViewToggle from './ViewToggle.jsx';
 import { useDomain } from '../core/domain.js';
 import Tooltip from './Tooltip.jsx';
@@ -28,10 +31,13 @@ function buildFlagIndex(flags) {
   return { byDriver, byNode, byLink };
 }
 
-export default function ZonePage({ state, dispatch, zone, onResetToCurrentSet }) {
+export default function ZonePage({ state: design, dispatch, zone, onResetToCurrentSet, trial, setTrial }) {
+  // what is drawn reads the checked loads; ReviewModal gets `design`
+  const state = useMemo(() => ({ ...design, model: withTrialLoads(design.model, trial) }), [design, trial]);
   const domain = useDomain();
   const { model, assignments, addedDrivers, flags, eligibility, focusNode } = state;
   const [showReview, setShowReview] = useState(false);
+  const [showLoads, setShowLoads] = useState(false);
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [showInfo, setShowInfo] = useState(false); // #5 expected/info warnings collapsed by default
   const [trayFilter, setTrayFilter] = useState('all'); // #9 drills tray AND driver grid
@@ -135,6 +141,11 @@ export default function ZonePage({ state, dispatch, zone, onResetToCurrentSet })
         <span className={`fw-semibold ${stats.pct > 100 ? 'text-danger' : 'text-secondary'}`}>
           {stats.pct}% usage
         </span>
+        {stats.unratedDrivers > 0 && (
+          <Tooltip content={`Usage covers rated drivers only. ${stats.unratedDrivers} driver${stats.unratedDrivers === 1 ? ' has' : 's have'} no rating, so ${stats.unratedLoad.toFixed(0)}W of cables on ${stats.unratedDrivers === 1 ? 'it is' : 'them are'} not in the total.`}>
+            <span className="badge badge-warn">{stats.unratedDrivers} unrated, not in usage</span>
+          </Tooltip>
+        )}
         {allTray.length > 0 && (
           <Tooltip content="Cables not yet assigned to any driver node">
             <span className="badge badge-tray">{allTray.length} tray</span>
@@ -150,29 +161,30 @@ export default function ZonePage({ state, dispatch, zone, onResetToCurrentSet })
         <div className="ms-auto d-flex align-items-center gap-3">
           <Search model={model} dispatch={dispatch} />
           <LabelConfig fields={state.prefs.label} dispatch={dispatch} />
-          {/* titles carry the meaning when the labels collapse under 900px */}
-          <div className="form-check form-switch mb-0" title="Info warnings">
-            <input className="form-check-input" type="checkbox" id="showInfo"
-              checked={showInfo} onChange={(e) => setShowInfo(e.target.checked)} />
-            <label className="form-check-label small" htmlFor="showInfo">Info warnings</label>
-          </div>
-          <div className="form-check form-switch mb-0" title="Problems only">
-            <input className="form-check-input" type="checkbox" id="problemsOnly"
-              checked={problemsOnly} onChange={(e) => setProblemsOnly(e.target.checked)} />
-            <label className="form-check-label small" htmlFor="problemsOnly">Problems only</label>
-          </div>
+          <ViewMenu badge={[showInfo, problemsOnly].filter(Boolean).length}>
+            {(close) => (
+              <>
+                {[['Info warnings', showInfo, setShowInfo], ['Problems only', problemsOnly, setProblemsOnly]].map(([label, on, set]) => (
+                  <label key={label} className="hub-mi form-switch">
+                    <input type="checkbox" className="form-check-input m-0" checked={on} onChange={(e) => set(e.target.checked)} />
+                    <span className="grow">{label}</span>
+                  </label>
+                ))}
+                <div className="hub-mdiv" />
+                <button type="button" className="hub-mi" disabled={!loadTypes(design.model, zone).length}
+                  onClick={() => { close(); setShowLoads(true); }}>
+                  <span className="material-icons">bolt</span><span className="grow">Check Other Load…</span>
+                </button>
+                {domain.spaceLayout && (
+                  <button type="button" className="hub-mi" onClick={() => dispatch({ type: 'SET_VIEW', view: { page: 'layout', zone } })}>
+                    <span className="material-icons">straighten</span>
+                    <span className="grow">{`${domain.terms.group[0].toUpperCase()}${domain.terms.group.slice(1)} layout`}</span>
+                  </button>
+                )}
+              </>
+            )}
+          </ViewMenu>
         </div>
-        {/* The way into the hub space layout. Kept as quiet as the import screen's
-            demo dot on purpose: it is a test surface, and a hub's page is about
-            assigning, not drawing. Present only where the subject has a space. */}
-        {domain.spaceLayout && (
-          <button type="button" className="space-link"
-            title={`${domain.terms.group[0].toUpperCase()}${domain.terms.group.slice(1)} layout`}
-            aria-label={`Open the ${domain.terms.group} layout`}
-            onClick={() => dispatch({ type: 'SET_VIEW', view: { page: 'layout', zone } })}>
-            <span className="material-icons">straighten</span>
-          </button>
-        )}
       </header>
 
       {domain.setupNotice() && <SetupNotice state={state} dispatch={dispatch} className="zone-notice" />}
@@ -207,6 +219,10 @@ export default function ZonePage({ state, dispatch, zone, onResetToCurrentSet })
           </button>
         )}
       </div>
+
+      <LoadCheckBanner model={design.model} trial={trial} setTrial={setTrial}>
+        Bars and warnings use them. The patch and CSV keep the design loads.
+      </LoadCheckBanner>
 
       {distNote && (
         <div className="orphan-bar" style={{ background: '#eef6ff', borderColor: '#cfe2ff' }}>
@@ -267,7 +283,8 @@ export default function ZonePage({ state, dispatch, zone, onResetToCurrentSet })
         </div>
       </div>
 
-      {showReview && <ReviewModal state={state} dispatch={dispatch} onClose={() => setShowReview(false)} />}
+      {showLoads && <LoadCheckDialog model={design.model} zone={zone} trial={trial} setTrial={setTrial} onClose={() => setShowLoads(false)} />}
+      {showReview && <ReviewModal state={design} dispatch={dispatch} onClose={() => setShowReview(false)} />}
     </div>
   );
 }

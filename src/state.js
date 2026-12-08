@@ -714,9 +714,18 @@ export function zoneStats(zone, model, assignments, addedDrivers, flags, deleted
   const refs = new Set(drivers.map((d) => d.ref));
   let load = 0;
   let capacity = 0;
+  // Unrated drivers (no max power) have no capacity, so their cables stay out of
+  // the usage ratio; they are counted separately so the total says what it leaves out.
+  let unratedDrivers = 0;
+  let unratedLoad = 0;
   for (const d of drivers) {
+    if (d.undetermined || d.maxPowerW == null) {
+      unratedDrivers += 1;
+      unratedLoad += driverLoad(d, assignments, links);
+      continue;
+    }
     load += driverLoad(d, assignments, links);
-    if (d.maxPowerW != null) capacity += d.maxPowerW;
+    capacity += d.maxPowerW;
   }
   // completion = share of ALL the zone's cables that are placed (incl. undetermined)
   const assigned = assignedRefs(assignments);
@@ -730,6 +739,8 @@ export function zoneStats(zone, model, assignments, addedDrivers, flags, deleted
     cableCount: cables.length,
     load,
     capacity,
+    unratedDrivers,
+    unratedLoad,
     fails: zoneFlags.filter((f) => f.level === 'FAIL' || f.level === 'MISMATCH').length,
     warns: zoneFlags.filter((f) => f.level === 'WARN').length,
   };
@@ -907,4 +918,21 @@ export function cgColor(cg, groups) {
     bg: `hsl(${hue} 72% 95%)`,
     text: `hsl(${hue} 62% 27%)`,
   };
+}
+
+// The Review changes list as markdown. `at` words a node key as the modal does.
+export function changesMarkdown({ hub, types, added, deleted, fixNodeSyntax, moved, at }) {
+  const out = [`## Driver assignment changes${hub ? ` - ${hub}` : ''}`];
+  const table = (title, head, rows) => {
+    if (!rows.length) return;
+    const line = (cells) => `| ${cells.map((c) => String(c ?? '').replaceAll('|', '\\|')).join(' | ')} |`;
+    out.push('', `### ${title} (${rows.length})`, '', line(head), line(head.map(() => '---')), ...rows.map(line));
+  };
+  table('Driver types', ['ElementType', 'Change'],
+    types.map((t) => [t.typeRef, t.invented ? 'new type' : 'ratings overwritten']));
+  table('Drivers added', ['Driver', 'Type', 'Hub'], added.map((d) => [outRef(d.ref), d.typeRef, d.zone]));
+  table('Drivers deleted', ['Driver', 'Type'], deleted.map((d) => [outRef(d.ref), d.typeRef]));
+  table('Cables moved', ['Cable', 'Was on', 'Now on'], moved.map((r) => [r.ref, at(r.from), at(r.to)]));
+  if (fixNodeSyntax) out.push('', 'Every `:` in a LinksMap node name becomes `-`.');
+  return `${out.join('\n')}\n`;
 }

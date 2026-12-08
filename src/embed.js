@@ -79,13 +79,13 @@ export function freshUrl(href, now = Date.now()) {
 
 export function overlayNotice(sent, expected) {
   if (!expected?.version) return null;
-  const { version, where, file } = expected;
+  const { version, where } = expected;
   const has = sent != null && String(sent).trim() !== '';
   const order = has ? cmp(sent, version) : -1;
   if (order === 0) return null;
   if (order < 0) {
     return `The DataJoin overlay on ${where} is ${has ? `V${sent}` : `older than V${version}`}, and this tool `
-      + `expects V${version}. Update the overlay from ${file} in the driverassignmenttool repo - `
+      + `expects V${version}. Update the overlay to the latest revision - `
       + 'until then some of what this page shows may be missing.';
   }
   return `The DataJoin overlay on ${where} is V${sent}, newer than the V${version} this tool was built for. `
