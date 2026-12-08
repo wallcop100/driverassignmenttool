@@ -1732,3 +1732,25 @@ test('overlay V1.15 assessment: the channel columns reach channelClass, so tunab
   assert.deepEqual(rs.map(engine.channelClass), ['tunable', null]);
   assert.equal(engine.channelsOf(rs[0]), 2);
 });
+
+test('a load check recounts a copy and leaves the design loads alone', () => {
+  const m = engine.buildEstimate(ASSESS_HEAD + DL40, EST_TYPES);
+  const t = engine.withTrialLoads(m, { 'PT-DL': { w: 6 } });
+  assert.equal(t.requirements[0].loadW, 240);
+  assert.equal(engine.estimate(t, {})[0].loadW, 240);
+  assert.equal(engine.estimate(m, {})[0].loadW, 120);
+  assert.equal(engine.withTrialLoads(m, {}), m);
+});
+
+test('a load check scales only the tried PositionType share of a cable', () => {
+  const model = {
+    requirements: [{ positionType: 'A', qty: 2, wPer: 6, loadW: 12, fvPer: 3, fvV: 6 }],
+    links: [{ ref: 'X1', loadW: 18, fvV: 9, parts: [{ pt: 'A', w: 12, fv: 6 }, { pt: 'B', w: 6, fv: 3 }] }],
+  };
+  assert.equal(engine.withTrialLoads(model, { A: { w: 9 } }).links[0].loadW, 24);
+  assert.equal(engine.withTrialLoads(model, { A: { w: 9 } }).links[0].fvV, 9); // Vf only moves when asked
+  const v = engine.withTrialLoads(model, { A: { vf: 6 } });
+  assert.deepEqual([v.links[0].fvV, v.links[0].loadW, v.requirements[0].fvV], [15, 18, 12]);
+  assert.equal(engine.withTrialLoads(model, { B: { w: 9 } }).links[0], model.links[0]); // no design figure to scale from
+  assert.equal(model.links[0].loadW, 18);
+});

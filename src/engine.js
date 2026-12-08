@@ -283,6 +283,7 @@ function parseLinks(text) {
       controlGroup: stated('ControlGroupText'), location: distinct('ToLocationName').join('; '),
       positionType: distinct('PositionType').join(', '), threadCount: distinct('ThreadCount').join(', '),
       controlType: stated('ControlType'),
+      parts: rs.map((r) => ({ pt: s(r.PositionType), w: num(r['LinkSumPower(W)']) ?? 0, fv: num(r['LinkForwardVoltage(Vf)']) })), // load check
     };
     // column names only: a value can be a location name, and flags are sent in bug reports
     if (clash.length) link.clash = clash;
@@ -1567,6 +1568,53 @@ export function filterRequirements(requirements, rowFilter) {
   const out = Object.entries(rowFilter ?? {}).filter(([, vs]) => vs?.length);
   if (!out.length) return requirements;
   return requirements.filter((r) => out.every(([f, vs]) => !vs.includes(filterValue(r, f))));
+}
+
+// Load check: tried W per PositionType, laid over a copy of the model.
+// The design's W per fitting (or per metre) for each PositionType, off the Assessment.
+// W and Vf per fitting (per metre where the UoM is 'm'), as the Assessment states them
+export function designPerFitting(model) {
+  const sum = new Map();
+  for (const r of model.requirements ?? []) {
+    const o = sum.get(r.positionType) ?? { w: 0, vf: 0, q: 0 };
+    sum.set(r.positionType, { w: o.w + r.loadW, vf: o.vf + (r.fvV ?? 0), q: o.q + r.qty });
+  }
+  return Object.fromEntries([...sum].filter(([pt, o]) => pt && o.q > 0 && o.w > 0)
+    .map(([pt, o]) => [pt, { w: o.w / o.q, vf: o.vf > 0 ? o.vf / o.q : null }]));
+}
+
+// a session saved before `parts` existed can still be checked if its cable has one PositionType
+export const linkParts = (l) => l.parts ?? [{ pt: l.positionType, w: l.loadW ?? 0, fv: l.fvV }];
+
+// trial: { PositionType: { w?, vf? } }, each per fitting
+export function withTrialLoads(model, trial) {
+  if (!model || !Object.keys(trial ?? {}).length) return model;
+  const per = designPerFitting(model);
+  const tried = (pt, key) => (Object.hasOwn(trial, pt) && per[pt]?.[key] ? trial[pt][key] : undefined);
+  return {
+    ...model,
+    requirements: (model.requirements ?? []).map((r) => {
+      const w = tried(r.positionType, 'w'); const vf = tried(r.positionType, 'vf');
+      if (w === undefined && vf === undefined) return r;
+      return {
+        ...r,
+        ...(w !== undefined && { wPer: w, loadW: w * r.qty }),
+        ...(vf !== undefined && { fvPer: vf, fvV: vf * r.qty }),
+      };
+    }),
+    // a cable states totals, not a fitting count, so its share scales by new / design
+    links: (model.links ?? []).map((l) => {
+      const parts = linkParts(l);
+      const hit = (key) => parts.some((p) => tried(p.pt, key) !== undefined);
+      const total = (key, from) => +parts.reduce((a, p) => {
+        const v = tried(p.pt, key);
+        return a + (v === undefined ? p[from] ?? 0 : (p[from] ?? 0) * v / per[p.pt][key]);
+      }, 0).toFixed(2);
+      const w = hit('w'); const vf = hit('vf') && l.fvV != null;
+      if (!w && !vf) return l;
+      return { ...l, ...(w && { loadW: total('w', 'w') }), ...(vf && { fvV: total('vf', 'fv') }), trial: true };
+    }),
+  };
 }
 
 export function estimate(model, opts, zone) {

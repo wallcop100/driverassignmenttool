@@ -506,3 +506,12 @@ test('zoneStats: unrated drivers stay out of usage and are counted', () => {
   assert.equal(s.unratedDrivers, 1);
   assert.equal(s.unratedLoad, 30);
 });
+
+test('the review list copies as markdown tables, empty sections left out', async () => {
+  const { changesMarkdown } = await import('../src/state.js');
+  const md = changesMarkdown({ hub: 'HUB-A', types: [], added: [], deleted: [], fixNodeSyntax: false,
+    moved: [{ ref: 'X1', from: null, to: 'E1|OP.1' }], at: (k) => (k ? k.replace('|', ' · ') : 'tray') });
+  assert.match(md, /## Driver assignment changes - HUB-A/);
+  assert.match(md, /\| X1 \| tray \| E1 · OP\.1 \|/);
+  assert.doesNotMatch(md, /Drivers added/);
+});

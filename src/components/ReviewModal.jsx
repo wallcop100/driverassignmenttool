@@ -4,7 +4,7 @@ import { openReport } from '../bugReports.js';
 import { isEmbedded } from '../embed.js';
 import { listSessions } from '../persist.js';
 import { PLACEHOLDER_REF } from '../engine.js';
-import { linkDiffRows, outRef, provisionalTypes } from '../state.js';
+import { changesMarkdown, linkDiffRows, outRef, provisionalTypes } from '../state.js';
 
 const embedded = isEmbedded();
 
@@ -13,6 +13,7 @@ export default function ReviewModal({ state, dispatch, onClose }) {
   const [done, setDone] = useState(false);
   const [patchCopied, setPatchCopied] = useState(false);
   const [allCopied, setAllCopied] = useState(false);
+  const [mdCopied, setMdCopied] = useState(false);
   const rows = linkDiffRows(state);
   const provisional = provisionalTypes(state);
   // Where a cable sits, written the way LinksMap writes it. A cable on no driver
@@ -61,6 +62,20 @@ export default function ReviewModal({ state, dispatch, onClose }) {
       await api.copyPatch(script);
       setPatchCopied(true);
       setTimeout(() => setPatchCopied(false), 2000);
+    } catch (e) {
+      setError(e.message || 'Could not copy to clipboard');
+    }
+  };
+
+  const doMarkdown = async () => {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(changesMarkdown({
+        hub: state.context?.hubLabel ?? state.view?.zone, types: provisional, added, deleted,
+        fixNodeSyntax: state.fixNodeSyntax, moved: rows, at,
+      }));
+      setMdCopied(true);
+      setTimeout(() => setMdCopied(false), 2000);
     } catch (e) {
       setError(e.message || 'Could not copy to clipboard');
     }
@@ -272,6 +287,11 @@ export default function ReviewModal({ state, dispatch, onClose }) {
           </div>
           <div className="modal-footer">
             <button className="btn btn-outline-secondary" onClick={onClose}>Close</button>
+            <button className="btn btn-outline-secondary me-auto" onClick={doMarkdown}
+              disabled={!rows.length && !provisional.length && !added.length && !deleted.length && !state.fixNodeSyntax}>
+              <span className="material-icons small-icon align-middle">{mdCopied ? 'check' : 'content_copy'}</span>
+              {mdCopied ? 'Copied!' : 'Copy as Markdown'}
+            </button>
             {/* Embedded, the patch is the only output - the CSV round-trip needs
                 a file the host cannot ingest in this format. */}
             {embedded && otherHubs > 0 && (

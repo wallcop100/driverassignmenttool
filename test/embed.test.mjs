@@ -103,10 +103,10 @@ test('the message prefix is per tool, so two embeds cannot swallow each other', 
 });
 
 test('overlay version: agreement is silent, drift says which way', () => {
-  const want = { version: '1.12', where: 'DJ 101681', file: 'sysex-overlay-DJ101681.sql' };
+  const want = { version: '1.12', where: 'DJ 101681' };
   assert.equal(overlayNotice('1.12', want), null);
   assert.equal(overlayNotice('1.12', null), null);           // a tool with no overlay to check
-  assert.match(overlayNotice(undefined, want), /older than V1\.12.*Update the overlay from sysex-overlay-DJ101681\.sql/);
+  assert.match(overlayNotice(undefined, want), /older than V1\.12.*Update the overlay to the latest revision/);
   assert.match(overlayNotice('1.11', want), /is V1\.11.*expects V1\.12/);
   assert.match(overlayNotice('1.9', want), /is V1\.9/);     // numeric, not string, comparison
   assert.match(overlayNotice('1.13', want), /newer than the V1\.12/);

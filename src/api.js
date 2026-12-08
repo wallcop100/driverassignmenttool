@@ -216,8 +216,8 @@ export function parseEstimate(assessmentText, typesText) {
   return model;
 }
 
-export async function estimate(opts, zone) {
-  return engine.estimate(model, opts, zone);
+export async function estimate(opts, zone, from = model) {
+  return engine.estimate(from, opts, zone);
 }
 
 // Other hubs of this branch+set, from their saved slots, each with its own
@@ -233,12 +233,12 @@ export function loadDemo() {
   return demo().then(([form, links, assessment]) => parseText(form, links, null, assessment));
 }
 
-export async function validate(assignments, addedDrivers, opts) {
-  return { flags: engine.validate(model, assignments, addedDrivers, opts) };
+export async function validate(assignments, addedDrivers, opts, from = model) {
+  return { flags: engine.validate(from, assignments, addedDrivers, opts) };
 }
 
-export async function eligibility(zone, assignments, addedDrivers) {
-  return engine.eligibility(model, zone, assignments, addedDrivers);
+export async function eligibility(zone, assignments, addedDrivers, from = model) {
+  return engine.eligibility(from, zone, assignments, addedDrivers);
 }
 
 export async function distribute(assignments, addedDrivers, linkRefs, nodeKeys) {

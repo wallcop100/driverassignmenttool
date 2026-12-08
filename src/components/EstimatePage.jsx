@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { listSessions } from '../persist.js';
-import { compareEstimate, ESTIMATE_WARNING, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews } from '../engine.js';
+import { compareEstimate, ESTIMATE_WARNING, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads } from '../engine.js';
 import { effectiveDrivers } from '../state.js';
 import { ratingsOf } from '../typeFaults.js';
 import { openReport } from '../bugReports.js';
 import { isEmbedded } from '../embed.js';
 import { hash } from '../core/errorId.js';
 import KebabMenu from './KebabMenu.jsx';
+import { LoadCheckBanner, LoadCheckButton } from './LoadCheck.jsx';
 import NewTypeDialog from './NewTypeDialog.jsx';
 import Tooltip from './Tooltip.jsx';
 import ViewToggle from './ViewToggle.jsx';
@@ -235,8 +236,11 @@ function PatchDialog({ opts, zone, others, perDriver, onPerDriver, onCopy, onClo
   );
 }
 
-export default function EstimatePage({ state, dispatch, zone }) {
-  const { model, prefs } = state;
+export default function EstimatePage({ state, dispatch, zone, trial, setTrial }) {
+  const { prefs } = state;
+  // Load check: what is shown reads `model`, what is patched or exported reads `state.model`.
+  const trying = Object.keys(trial);
+  const model = useMemo(() => withTrialLoads(state.model, trial), [state.model, trial]);
   const [zones, setZones] = useState([]);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
@@ -256,10 +260,10 @@ export default function EstimatePage({ state, dispatch, zone }) {
     // the pivot filters an Excel user would set; the overlay sends one hub's rows already
     rowFilter: isEmbedded() ? null : state.rowFilter,
   };
-  const [approved, approve] = useApproval(model, opts, zone, state.approvedHubs, dispatch);
+  const [approved, approve] = useApproval(state.model, opts, zone, state.approvedHubs, dispatch);
   useEffect(() => {
     let stale = false;
-    api.estimate(opts, zone).then((z) => !stale && setZones(z)).catch((e) => setError(e.message));
+    api.estimate(opts, zone, model).then((z) => !stale && setZones(z)).catch((e) => setError(e.message));
     return () => { stale = true; };
   }, [model, zone, prefs.restrictControlGroup, prefs.splitByType, prefs.splitByLocation,
       prefs.nodeSplitByType, prefs.nodeSplitByLocation, prefs.allowLocal, prefs.pickBy, prefs.preferSingleOutput, prefs.margin, state.forcedTypes, state.ownLine, state.rowFilter]);
@@ -494,7 +498,7 @@ export default function EstimatePage({ state, dispatch, zone }) {
               {showCg && <td className="est-mono">{r.controlGroup}</td>}
               <td className="est-type">{r.positionType}{part && <small>{part.name}</small>}</td>
               <td>{r.location}</td>
-              <td className="est-load">{fmt(r.qty)}{u} × {fmt(r.wPer)} W{r.uom ? `/${r.uom}` : ''} = <b>{fmt(r.loadW)} W</b></td>
+              <td className="est-load">{fmt(r.qty)}{u} × {fmt(r.wPer)} W{r.uom ? `/${r.uom}` : ''} = <b>{fmt(r.loadW)} W</b>{Object.hasOwn(trial, r.positionType) && <span className="est-trial">checking</span>}</td>
               {hasFv && <td className="est-load">{r.fvPer > 0 && <>{fmt(r.qty)}{u} × {fmt(r.fvPer)} V{r.uom ? `/${r.uom}` : ''} = <b>{fmt(r.qty * r.fvPer)} V</b></>}</td>}
               <td>
                 <span className={`est-drive is-${(r.powerType ?? '').toLowerCase()}`}>
@@ -903,7 +907,7 @@ export default function EstimatePage({ state, dispatch, zone }) {
 
   const exportCsv = async () => {
     const rows = [['Hub', 'ElementTypeRef', 'Quantity', 'Fittings', 'Load (W)', 'Limited by']];
-    for (const z of zones) {
+    for (const z of await api.estimate(opts, zone)) {
       for (const l of z.lines) rows.push([z.zone, l.typeRef, l.count, l.qty, fmt(l.loadW), l.limit]);
     }
     // last, so the header stays the first row for anything that reads this back
@@ -963,12 +967,16 @@ export default function EstimatePage({ state, dispatch, zone }) {
       {/* the patch appends rows it cannot ref; that is the next job */}
       {totals.drivers > 0 && <div className="est-meta mb-2">Patch drivers get no Ref: give each appended row one before committing.</div>}
 
+      <LoadCheckBanner model={state.model} trial={trial} setTrial={setTrial}>
+        The counts below use them. The patch and CSV keep the design loads.
+      </LoadCheckBanner>
+
       {forcingPt && <ForcePositionType pt={forcingPt} />}
 
       {patchOpen && (
         <PatchDialog opts={opts} zone={zone} others={otherHubs} perDriver={!!prefs.patchPerDriver}
           onPerDriver={(v) => setPref({ patchPerDriver: v })}
-          onCopy={copyPatch} onClose={() => setPatchOpen(false)} model={model} presets={state.presets}
+          onCopy={copyPatch} onClose={() => setPatchOpen(false)} model={state.model} presets={state.presets}
           approvedHubs={state.approvedHubs} dispatch={dispatch}
           scopePref={prefs.patchScope} onScope={(v) => setPref({ patchScope: v })} />
       )}
@@ -1170,6 +1178,7 @@ export default function EstimatePage({ state, dispatch, zone }) {
         )}
 
         <span className="flex-grow-1" />
+        <LoadCheckButton model={state.model} zone={zone} trial={trial} setTrial={setTrial} className="hub-tb" />
         <button type="button" className="hub-tb" onClick={exportCsv}>
           <span className="material-icons">download</span>Export CSV
         </button>
@@ -1234,8 +1243,8 @@ export default function EstimatePage({ state, dispatch, zone }) {
                   <td>
                     {!isEmbedded() && (
                       <input type="checkbox" className="form-check-input pv-approve" checked={approved.has(z.zone)}
-                        onChange={() => approve([z.zone])}
-                        title="Approve for the Elements patch" aria-label={`Approve ${z.zone} for the Elements patch`} />
+                        onChange={() => approve([z.zone])} disabled={trying.length > 0}
+                        title={trying.length ? 'Stop checking other loads to approve' : 'Approve for the Elements patch'} aria-label={`Approve ${z.zone} for the Elements patch`} />
                     )}
                     {z.zone}
                   </td>{showP && <td className="n">{fmt(z.loadW)} W</td>}{showV && <td />}

@@ -919,3 +919,20 @@ export function cgColor(cg, groups) {
     text: `hsl(${hue} 62% 27%)`,
   };
 }
+
+// The Review changes list as markdown. `at` words a node key as the modal does.
+export function changesMarkdown({ hub, types, added, deleted, fixNodeSyntax, moved, at }) {
+  const out = [`## Driver assignment changes${hub ? ` - ${hub}` : ''}`];
+  const table = (title, head, rows) => {
+    if (!rows.length) return;
+    const line = (cells) => `| ${cells.map((c) => String(c ?? '').replaceAll('|', '\\|')).join(' | ')} |`;
+    out.push('', `### ${title} (${rows.length})`, '', line(head), line(head.map(() => '---')), ...rows.map(line));
+  };
+  table('Driver types', ['ElementType', 'Change'],
+    types.map((t) => [t.typeRef, t.invented ? 'new type' : 'ratings overwritten']));
+  table('Drivers added', ['Driver', 'Type', 'Hub'], added.map((d) => [outRef(d.ref), d.typeRef, d.zone]));
+  table('Drivers deleted', ['Driver', 'Type'], deleted.map((d) => [outRef(d.ref), d.typeRef]));
+  table('Cables moved', ['Cable', 'Was on', 'Now on'], moved.map((r) => [r.ref, at(r.from), at(r.to)]));
+  if (fixNodeSyntax) out.push('', 'Every `:` in a LinksMap node name becomes `-`.');
+  return `${out.join('\n')}\n`;
+}

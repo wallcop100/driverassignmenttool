@@ -78,7 +78,7 @@ export const drivers = makeDomain({
   // A hub the host sends with no cables - only a requirement assessment - is the
   // tender case, and lands on the estimate rather than a tray. A hub with cables
   // keeps its assessment too, so the two views can be compared.
-  overlay: { version: '1.15', where: 'DJ 101681', file: 'sysex-overlay-DJ101681.sql' },
+  overlay: { version: '1.15', where: 'DJ 101681' },
 
   parseInit: (msg, types) => {
     api.setTbcText(msg.tbc);
@@ -99,8 +99,8 @@ export const drivers = makeDomain({
     }
   },
 
-  validate: (model, assignments, added, opts) => api.validate(assignments, added, opts),
-  eligibility: (model, zone, assignments, added) => api.eligibility(zone, assignments, added),
+  validate: (model, assignments, added, opts) => api.validate(assignments, added, opts, model),
+  eligibility: (model, zone, assignments, added) => api.eligibility(zone, assignments, added, model),
   rebuild: (presets) => api.rebuild(presets),
   adopt: (model) => api.setModel(model),
 });
