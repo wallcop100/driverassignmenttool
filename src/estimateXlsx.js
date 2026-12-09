@@ -129,9 +129,52 @@ function rawRows(text) {
     : v !== '' && /^-?\d+(\.\d+)?(e[-+]?\d+)?$/i.test(v.trim()) ? Number(v) : v)));
 }
 
+// The settings the counts were made under, and the rules the engine always applies,
+// so a reader can tell a design decision from an assumption.
+const PICK = { single: 'Single output', fewest: 'Fewest drivers', spareOutputs: 'Spare outputs' };
+function assumptionRows(o = {}) {
+  const pick = o.pickBy ?? (o.preferSingleOutput === false ? 'fewest' : 'single');
+  const apart = (drv, out, dflt) => ((drv ?? dflt) ? 'Per driver' : out ? 'Per output' : 'May share');
+  const forced = Object.entries(o.forced ?? {});
+  const rows = [
+    [{ v: 'Assumptions', s: B }], [],
+    ['Settings used for this export'],
+    ['Area', 'Rule', 'Setting', 'What it means'].map((v) => ({ v, s: B })),
+    ['Keep separate', 'ControlGroups', apart(o.restrictControlGroup, true, true),
+      'A ControlGroup is dimmed as one. Per driver: one group per driver. Per output: always, since an output cannot carry two groups.'],
+    ['Keep separate', 'Fitting types', apart(o.splitByType, o.nodeSplitByType, true),
+      'Per driver: different PositionTypes never share a driver. Per output: they may share a driver, one type per output.'],
+    ['Keep separate', 'Rooms', apart(o.splitByLocation, o.nodeSplitByLocation, false),
+      'Per driver: a driver serves one room. Per output: one room per output.'],
+    ['Keep separate', 'Own line', [...new Set(o.ownLine ?? [])].join(', ') || 'Default',
+      'PositionTypes ending E or Em (emergency) get a line of their own; the types listed are toggled against that.'],
+    ['Choice', 'Pick driver by', PICK[pick] ?? pick, 'Which type wins when several fit. Emergency stock always loses.'],
+    ['Choice', 'Spare margin', `${Math.round((o.margin ?? 0.05) * 100)}%`, 'Every driver and output is filled to the rest of its rating.'],
+    ['Choice', 'Local drivers', o.allowLocal ? 'Allowed' : 'Left out', 'Switched, unaddressed stock.'],
+    ['Choice', 'Forced types', forced.length ? `${forced.length} line${forced.length === 1 ? '' : 's'}` : 'None',
+      forced.map(([k, t]) => `${k.split('|')[0]}: ${t}`).join('; ')],
+    [],
+    ['Rules the engine always applies'],
+    ['Area', 'Rule', '', 'What it means'].map((v) => ({ v, s: B })),
+    ['Matching', 'Power type', '', 'CC fittings only on CC drivers, CV on CV.'],
+    ['Matching', 'Current / voltage', '', 'CC current within 10% of the driver\'s; CV voltage within 0.5V. A fitting with no current or voltage set is not checked, so it matches any driver of its power type.'],
+    ['Matching', 'Control type', '', 'Must be the same as the driver\'s (DALI with DALI). A blank never matches.'],
+    ['Matching', 'Driver ratings', '', 'A type needs its power type, current or voltage, and max power filled in to be considered.'],
+    ['Tuneable', 'What counts', '', 'Two power nodes (MAX_SecondaryPowerNodes = 2), or two control addresses. More than two is multi-channel.'],
+    ['Tuneable', 'One line per row', '', 'Each assessment row is sized on its own and never pooled with another, so the Keep separate settings do not change tuneable counts.'],
+    ['Tuneable', 'Channels', '', 'Every channel of a fitting goes on the same driver, one output each. A driver holds floor(outputs ÷ channels) fittings-worth of outputs.'],
+    ['Tuneable', 'Channel sizing', '', 'Each channel is sized for the whole fitting\'s watts and fV, since one channel may be the only one lit. The driver\'s watts count the fitting once.'],
+    ['Skipped', 'No CC/CV', '', 'Rows with no CC or CV SecondaryPowerType are listed but not sized.'],
+    ['Skipped', 'No power', '', 'Rows with SumPower 0 need no driver.'],
+    ['Linear', 'Metres', '', 'Strip is counted in whole metres per output: room for 1.5m counts as 1m.'],
+  ];
+  return { rows, head: 0, widths: [14, 20, 16, 100], filter: null };
+}
+
 // The sheets as data: [{ name, rows, head, widths, filter }]. Exported for the tests.
-// zones: api.estimate() for every hub; requirements: model.requirements; approved: Set of hub labels.
-export function estimateSheets({ assessment, zones, requirements, approved = new Set() }) {
+// zones: api.estimate() for every hub; requirements: model.requirements; approved: Set of hub labels;
+// options: the estimate's settings, for the Assumptions sheet.
+export function estimateSheets({ assessment, zones, requirements, approved = new Set(), options = {} }) {
   const byRef = new Map((requirements ?? []).map((r) => [r.ref, r]));
   const groups = new Map();
   for (const z of zones) {
@@ -148,10 +191,11 @@ export function estimateSheets({ assessment, zones, requirements, approved = new
   }
   const raw = rawRows(assessment);
   const vars = [...groups].sort(([a, x], [b, y]) => x.order[0] - y.order[0] || x.order[1] - y.order[1] || a.localeCompare(b));
-  const names = sheetNames(['Assessment', ...vars.map(([n]) => n)]);
+  const names = sheetNames(['Assessment', ...vars.map(([n]) => n), 'Assumptions']);
   return [
     { name: names[0], rows: raw, head: 1, widths: (raw[0] ?? []).map(() => 14), filter: raw[0] ? `A1:${col(raw[0].length - 1)}1` : null },
     ...vars.map(([n, { entries }], i) => ({ name: names[i + 1], ...variationRows(n, entries, approved) })),
+    { name: names[names.length - 1], ...assumptionRows(options) },
   ];
 }
 

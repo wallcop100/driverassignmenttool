@@ -28,7 +28,10 @@ test('the book: raw first, a sheet per variation, every driver counted, approved
   assert.equal(raw.length, csv.trim().split(/\r?\n/).length);
   assert.ok(wb.SheetNames.includes('24V CV Single Colour DALI'));
   // the Total rows add up to the estimate
-  const totals = wb.SheetNames.slice(1).map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 })
+  assert.equal(wb.SheetNames.at(-1), 'Assumptions');
+  const rules = XLSX.utils.sheet_to_json(wb.Sheets.Assumptions, { header: 1 });
+  assert.ok(rules.some((r) => r[1] === 'ControlGroups' && r[2] === 'Per driver'));
+  const totals = wb.SheetNames.slice(1, -1).map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 })
     .find((r) => r[0] === 'Total')[7] ?? 0);
   assert.equal(totals.reduce((a, b) => a + b, 0), zones.reduce((a, z) => a + z.lines.reduce((n, l) => n + l.count, 0), 0));
   // the approved hub's row is filled (style 3), others are not

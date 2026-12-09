@@ -920,7 +920,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     const signed = new Set(all.filter((z) => state.approvedHubs[z.zone] === hubSig(z)).map((z) => z.zone));
     const { estimateWorkbook } = await import('../estimateXlsx.js');
     const bytes = await estimateWorkbook({ assessment: api.rawAssessment(), zones: all,
-      requirements: state.model.requirements, approved: signed });
+      requirements: state.model.requirements, approved: signed, options: opts });
     const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '');
     api.saveXlsx(bytes, `DriverAssessment-${stamp}.xlsx`);
   };
