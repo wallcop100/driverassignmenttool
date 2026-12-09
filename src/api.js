@@ -281,6 +281,13 @@ function download(text, suggestedName, mime) {
 // by Chrome in a sandboxed cross-origin iframe (sometimes silently) and
 // navigator.clipboard needs allow="clipboard-write" - so hand the text to the
 // host over the return channel and let it deal with the browser.
+// The assessment exactly as it was given, for the workbook's first sheet.
+export const rawAssessment = () => raw.assessment;
+
+// Standalone only: the host contract (EMBEDDING.md §6) carries text, not binary files.
+export const saveXlsx = (bytes, suggestedName) => download(bytes, suggestedName,
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
 export async function saveCsv(text, suggestedName) {
   if (embed.isEmbedded()) {
     return embed.send({ type: embed.topic('export'), kind: 'csv', filename: suggestedName, content: text });

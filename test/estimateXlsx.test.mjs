@@ -1,0 +1,46 @@
+// The Assessment workbook: the assessment as given, then a sheet per variation.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as XLSX from 'xlsx';
+import { buildEstimate, estimate } from '../src/engine.js';
+import { estimateWorkbook, variationOf, workingText } from '../src/estimateXlsx.js';
+
+const csv = fs.readFileSync(new URL('../src/demo/assessment.csv', import.meta.url), 'utf8');
+const types = 'ElementTypeRef,Driver Restrictions,Node Restrictions,Node,ControlType\n'
+  + 'ET-CVR-D-24-2CH-01,96W | 24V,48W,OP.1,DALI\nET-CVR-D-24-2CH-01,96W | 24V,48W,OP.2,DALI\n'
+  + 'ET-CCR-D-350-1CH-01,30W | 350mA,30W | 55fV,OP.1,DALI\n';
+
+test('variations read the way people list them', () => {
+  assert.equal(variationOf({ powerType: 'CV', voltageV: 24, controlType: 'DALI', nodes: 1 }), '24V CV Single Colour DALI');
+  assert.equal(variationOf({ powerType: 'CC', currentA: 0.5, controlType: 'DALI', nodes: 2 }), '500mA CC Tuneable DALI');
+  assert.equal(variationOf({ powerType: null, controlType: 'DMX', nodes: 4 }), 'No CC/CV 4-Channel DMX');
+});
+
+test('the book: raw first, a sheet per variation, every driver counted, approved hubs green', async () => {
+  const model = buildEstimate(csv, types);
+  const zones = estimate(model, {});
+  const hub = zones.find((z) => z.lines.length).zone;
+  const bytes = await estimateWorkbook({ assessment: csv, zones, requirements: model.requirements, approved: new Set([hub]) });
+  const wb = XLSX.read(bytes);
+  assert.equal(wb.SheetNames[0], 'Assessment');
+  const raw = XLSX.utils.sheet_to_json(wb.Sheets.Assessment, { header: 1 });
+  assert.equal(raw.length, csv.trim().split(/\r?\n/).length);
+  assert.ok(wb.SheetNames.includes('24V CV Single Colour DALI'));
+  // the Total rows add up to the estimate
+  const totals = wb.SheetNames.slice(1).map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 })
+    .find((r) => r[0] === 'Total')[7] ?? 0);
+  assert.equal(totals.reduce((a, b) => a + b, 0), zones.reduce((a, z) => a + z.lines.reduce((n, l) => n + l.count, 0), 0));
+  // the approved hub's row is filled (style 3), others are not
+  const styled = XLSX.read(bytes, { cellStyles: true });
+  const fills = Object.values(styled.Sheets[wb.SheetNames[1]]).filter((c) => c?.t === 's' && /^HUB-/.test(c.v))
+    .map((c) => [c.v, c.s?.fgColor?.rgb ?? null]);
+  assert.ok(fills.length > 1);
+  for (const [h, rgb] of fills) assert.equal(rgb, h === hub ? 'C6EFCE' : null, h);
+});
+
+test('the working is one line of arithmetic', () => {
+  const l = { limit: 'fV', qty: 7, perDriver: 2, count: 4,
+    working: { keep: 0.9, slots: 1, maxFvV: 55, fvPer: 20, perNodeFv: 2 } };
+  assert.equal(workingText(l), '⌊55fV×0.9 ÷ 20fV⌋ = 2/driver; ⌈7 ÷ 2⌉ = 4');
+});
