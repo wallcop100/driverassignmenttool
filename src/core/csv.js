@@ -7,8 +7,16 @@
 // tool is reached from its overlay, which pushes named payloads.
 import Papa from 'papaparse';
 
+function fromRows(rows) {
+  const fields = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  const cell = (v) => (v == null ? '' : String(v));
+  return { data: rows.map((r) => Object.fromEntries(fields.map((f) => [f, cell(r[f])]))), meta: { fields }, errors: [] };
+}
+
+// `text` may also be rows already parsed - a DataJoin result, as dat-cli gets
+// them. They become exactly what Papa would give: every cell a string, '' for null.
 export function readCsv(text, required, label, allowEmpty = false) {
-  const { data, meta, errors } = Papa.parse(text, { header: true, skipEmptyLines: 'greedy' });
+  const { data, meta, errors } = Array.isArray(text) ? fromRows(text) : Papa.parse(text, { header: true, skipEmptyLines: 'greedy' });
   if (!data.length && !allowEmpty) throw new Error(`${label}: file is empty or has no data rows`);
   if (!data.length) return { rows: [], fields: meta.fields ?? [] };
   const missing = required.filter((c) => !meta.fields.includes(c));

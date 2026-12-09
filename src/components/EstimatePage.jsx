@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { listSessions } from '../persist.js';
-import { compareEstimate, ESTIMATE_WARNING, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads } from '../engine.js';
+import { compareEstimate, ESTIMATE_WARNING, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads, LIMITS } from '../engine.js';
 import { effectiveDrivers } from '../state.js';
 import { ratingsOf } from '../typeFaults.js';
 import { openReport } from '../bugReports.js';
@@ -21,12 +21,9 @@ import ViewToggle from './ViewToggle.jsx';
 const fmt = (n) => (n == null ? null : (Number.isInteger(n) ? n : +n.toFixed(1)));
 
 // Why a count is what it is, in the terms someone will argue with it in.
-const LIMIT = {
-  fV: { label: 'Voltage', icon: 'horizontal_align_right', blurb: 'Fittings on one output are in series, so their forward voltages add up. The output ran out of voltage before the driver ran out of watts, so the count is set by how many fit on each output.' },
-  'node W': { label: 'Output watts', icon: 'horizontal_align_right', blurb: 'Each output has its own wattage cap, and that ran out before the voltage or the driver total did.' },
-  'driver W': { label: 'Driver watts', icon: 'horizontal_align_right', blurb: "The driver's total wattage, less the spare margin, ran out first. Its outputs had voltage to spare." },
-  outputs: { label: 'Outputs', icon: 'call_split', blurb: 'Groups that must stay on separate outputs ran out of outputs before the driver ran out of watts.' },
-};
+// the wording lives with the sizing (LIMITS) so the MCP tool says the same thing
+const LIMIT_ICON = { fV: 'horizontal_align_right', 'node W': 'horizontal_align_right', 'driver W': 'horizontal_align_right', outputs: 'call_split' };
+const LIMIT = Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, { ...v, icon: LIMIT_ICON[k] }]));
 
 // line flags are icons; the only chips are the driver ElementType and the PositionTypes
 // Material Symbols only, not in the Material Icons font this app ships
