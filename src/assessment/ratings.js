@@ -129,8 +129,10 @@ export function parseTypes(text) {
     }
     const t = types.get(typeRef);
     const n = explicit ? explicitNode(row) : parseNodeRestrictions(row['Node Restrictions']);
-    if (node) {
-      if (!t.nodes.some((x) => x.name === node)) t.nodes.push({ name: node, ...n });
+    // Parameters names the outputs ({<OP.1-2} is ONE node carrying two) where no Node column does
+    const named = node ? [node] : s(row.Parameters).replace(/[{}<\s]/g, '').split(',').filter((x) => /^OP\./.test(x));
+    if (named.length) {
+      for (const nm of named) if (!t.nodes.some((x) => x.name === nm)) t.nodes.push({ name: nm, ...n });
     } else if (!t.nodes.length) {
       for (let i = 1; i <= channelCount(row); i += 1) t.nodes.push({ name: `OP.${i}`, ...n });
     }

@@ -93,13 +93,13 @@ const ROW_MODES = [
 
 // A tick approves the hub's estimate as it stands. Once that estimate changes, the tick is cleared.
 // The Filter is left out: narrowing the view isn't a change to a hub's drivers.
+const hubSig = (z) => hash(JSON.stringify(estimatePatchRows([z], { perDriver: false })));
 function useApproval(model, opts, zone, approvedHubs, dispatch) {
   const [sigs, setSigs] = useState({});
   const unfiltered = JSON.stringify({ ...opts, rowFilter: null });
   useEffect(() => {
     let stale = false;
-    api.estimate(JSON.parse(unfiltered), zone).then((e) => !stale && setSigs(Object.fromEntries(e.map((z) =>
-      [z.zone, hash(JSON.stringify(estimatePatchRows([z], { perDriver: false })))]))));
+    api.estimate(JSON.parse(unfiltered), zone).then((e) => !stale && setSigs(Object.fromEntries(e.map((z) => [z.zone, hubSig(z)]))));
     return () => { stale = true; };
   }, [model, unfiltered, zone]);
   useEffect(() => {
@@ -914,6 +914,17 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     await api.saveCsv(`${csv}\r\n`, `DriverEstimate-${stamp}.csv`);
   };
 
+  // every hub, whatever the Filter shows: approval is per hub, so the book is too
+  const exportXlsx = async () => {
+    const all = await api.estimate({ ...opts, rowFilter: null }, null);
+    const signed = new Set(all.filter((z) => state.approvedHubs[z.zone] === hubSig(z)).map((z) => z.zone));
+    const { estimateWorkbook } = await import('../estimateXlsx.js');
+    const bytes = await estimateWorkbook({ assessment: api.rawAssessment(), zones: all,
+      requirements: state.model.requirements, approved: signed, options: opts });
+    const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+    api.saveXlsx(bytes, `DriverAssessment-${stamp}.xlsx`);
+  };
+
   return (
     <div className="container-fluid py-3 drivers-page" onScroll={() => bar && setBar(null)}>
       <div className="est-top">
@@ -1179,6 +1190,12 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
         <button type="button" className="hub-tb" onClick={exportCsv}>
           <span className="material-icons">download</span>Export CSV
         </button>
+        {!isEmbedded() && (
+          <button type="button" className="hub-tb" onClick={() => exportXlsx().catch((e) => setError(e.message))}
+            title="Every hub: the assessment as given, then a sheet per variation with the working. Approved hubs are green.">
+            <span className="material-icons">table_view</span>Export XLSX
+          </button>
+        )}
         <button type="button" className="hub-tb is-solid" onClick={() => setPatchOpen(true)}
           title="An ExcelScript that appends these drivers to the Elements sheet">
           <span className="material-icons">{copied ? 'check' : 'content_copy'}</span>{copied ? 'Copied' : 'Copy Elements patch…'}

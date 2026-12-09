@@ -38,7 +38,7 @@ function mismatchOf(t, links, allowLocal) {
   if (!links.every((l) => fingerprintCompatible(l, t))) return 'its current or voltage does not match the fittings';
   if (!links.every((l) => controlTypeOk(l, t))) return 'its control type does not match the fittings';
   const ch = Math.max(...links.map(channelsOf));
-  if (ch > (t.nodes?.length ?? 0)) return `${t.nodes?.length ?? 0} output${t.nodes?.length === 1 ? '' : 's'} for a ${ch}-channel fitting`;
+  if (!setsOf(t, ch)) return `${t.nodes?.length ?? 0} output${t.nodes?.length === 1 ? '' : 's'} for a ${ch}-channel fitting`;
   return 'its ratings are incomplete';
 }
 
@@ -50,7 +50,7 @@ function sizingCandidates(inventory, links, allowLocal = false) {
     if (t.powerType === 'CC' && t.currentA == null) return false;
     if (t.powerType === 'CV' && t.outputVoltageV == null) return false;
     return links.every((l) => l.powerType === t.powerType && fingerprintCompatible(l, t)
-      && controlTypeOk(l, t) && channelsOf(l) <= t.nodes.length);
+      && controlTypeOk(l, t) && setsOf(t, channelsOf(l)) > 0);
   });
 }
 
@@ -106,11 +106,26 @@ export const PICK_BY = {
 
 // A PositionTypeRef suffixed E or Em (the emergency variant) gets a line of its
 // own unless toggled back into the bundle; any other type only when toggled out.
-// Tunable (2 nodes or 2 addresses) and multi-address (>2) fittings get a line per row, for checking
+// Multi-address (>2) fittings get a line per row, for checking. Tunable ones pool like
+// single colour, but never across control groups: a tunable set is one address (see setsOf).
 export const channelClass = (r) => (r.addressCount > 2 || r.nodes > 2 ? 'multi'
   : r.nodes === 2 || r.addressCount === 2 ? 'tunable' : null);
 // Channels one fitting needs: each is its own output, and all of them on one driver.
 export const channelsOf = (r) => Math.max(1, r?.nodes || 1);
+// Physical outputs one node carries: OP.1-2 is one node driving two (a tuneable pair on one
+// address, e.g. DualDrive 562/A, LinDrive D2Z2C); OP.1 is one.
+export const widthOf = (n) => {
+  const m = /(\d+)\s*-\s*(\d+)\s*$/.exec(n?.name ?? '');
+  return m ? Math.max(1, Number(m[2]) - Number(m[1]) + 1) : 1;
+};
+// How many ch-channel fittings-worth of outputs a driver has: a paired node wide enough is one
+// set, and single nodes make one set per ch of them. Single colour: every node is one.
+export const setsOf = (t, ch) => {
+  const nodes = t?.nodes ?? [];
+  if (ch <= 1) return nodes.length;
+  const wide = nodes.filter((n) => widthOf(n) >= ch).length;
+  return wide + Math.floor(nodes.filter((n) => widthOf(n) < ch).length / ch);
+};
 export const isOwnLine = (pt, ownLine = []) => !!pt && /Em?$/.test(pt) !== ownLine.includes(pt);
 
 // Fittings of different sizes, packed as they are (MBTBA2): largest first onto
@@ -218,7 +233,8 @@ export function planFromRequirements(model, zone, opts = {}) {
     const key = [
       fpKey(r),                                        // a CC fitting cannot share a CV driver
       r.controlType || null,                           // nor a DALI fitting a Local driver
-      channelClass(r) && `${channelClass(r)} ${r.ref}`, // tunable and multi-address: one line per row, to be checked
+      channelClass(r) === 'multi' ? `multi ${r.ref}` : channelClass(r), // multi-address: one line per row, to be checked
+      // a tunable set is one address, so its fittings share a control group: per driver here, or per set below
       restrictControlGroup ? (r.controlGroup || '-') : null,
       splitByType || isOwnLine(r.positionType, ownLine) ? (r.positionType || '-') : null,
       splitByLocation ? (r.location || '-') : null,
@@ -288,7 +304,7 @@ export function planFromRequirements(model, zone, opts = {}) {
       // A tunable or colour fitting takes one output per channel, all on one driver,
       // and each channel is sized for the whole fitting (it may be the only one lit).
       // So the driver is `slots` sets of `ch` outputs, and every set is sized as one output.
-      const slots = Math.floor(t.nodes.length / ch);
+      const slots = setsOf(t, ch);
       if (!slots) return null;
       const fit = (run) => {
         const perNodeFv = run.fvPer > 0 && node.maxFvV != null
@@ -348,7 +364,7 @@ export function planFromRequirements(model, zone, opts = {}) {
         perNode: !packed && Number.isFinite(perNode) ? perNode : null,
         em: isEmergency(t.typeRef) ? 1 : 0,
         waste: count * t.maxPowerW * keep - totalW,
-        spareOutputs: count * t.nodes.length - outputs * ch,
+        spareOutputs: count * (ch > 1 ? t.nodes.reduce((n, x) => n + widthOf(x), 0) : t.nodes.length) - outputs * ch,
         // the inputs behind count, so the page can show its working rather than redo it
         working: {
           keep, maxPowerW: t.maxPowerW, outputs: t.nodes.length, channels: ch, slots,

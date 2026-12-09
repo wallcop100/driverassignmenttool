@@ -17,7 +17,7 @@ import { parseAssessment } from './assessment/requirements.js';
 import { estimateModel } from './assessment/index.js';
 export { parseAssessment } from './assessment/requirements.js';
 import { ESTIMATE_WARNING, fpKey, isLocal, sum, isEmergency, pickType, estimate } from './assessment/sizing.js';
-export { ESTIMATE_WARNING, PICK_BY, channelClass, channelsOf, isOwnLine, packLine, isFeed, planFromRequirements, PIVOT_COLUMNS, filterValue, filterRequirements, designPerFitting, linkParts, withTrialLoads, estimate, LIMITS } from './assessment/sizing.js';
+export { ESTIMATE_WARNING, PICK_BY, channelClass, channelsOf, setsOf, widthOf, isOwnLine, packLine, isFeed, planFromRequirements, PIVOT_COLUMNS, filterValue, filterRequirements, designPerFitting, linkParts, withTrialLoads, estimate, LIMITS } from './assessment/sizing.js';
 
 // Only the signature columns are required - everything else is read defensively,
 // so adding columns to future CSVs (or dropping optional ones) won't break old
