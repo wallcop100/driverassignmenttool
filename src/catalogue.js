@@ -63,7 +63,9 @@ export const PARTS = [
     maxPowerW: 50, minA: 0.15, maxA: 1.4, maxFvV: 55, outputs: 2, addresses: 2,
     kind: 'driver', controlType: 'DALI', sizeMm: [153.6, 76.7, 30.6], page: 105742 , common: true },
   { name: 'EldoLED DualDrive 562/A', code: 'EldoLED DL0562A', re: /(?:dual|dl0|dlo)[a-z]*562/, powerType: 'CC',
-    maxPowerW: 50, minA: 0.15, maxA: 1.4, maxFvV: 55, outputs: 2, addresses: 1,
+    // DT8 tuneable white: two LED outputs, one address, one CCT - so ONE node, {<OP.1-2}, like
+    // the LinDrive D2Z2C below. Two tuneable fittings on it cannot be controlled apart.
+    maxPowerW: 50, minA: 0.15, maxA: 1.4, maxFvV: 55, outputs: 1, addresses: 1, nodeNames: ['OP.1-2'],
     kind: 'driver', controlType: 'DALI', page: 124310 },
   { name: 'EldoLED DualDrive 20CA-E2Z0C', re: /(?:dual|dl0|dlo)[a-z]*20ca/, powerType: 'CC',
     maxPowerW: 20, minA: 0.15, maxA: 1.05, maxFvV: 40, outputs: 2, addresses: 1,

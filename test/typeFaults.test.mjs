@@ -146,7 +146,7 @@ test('questions: the Ref answers CC/CV and the current, and the questions narrow
   assert.ok(narrow(parts, { powerType: 'CV' }).some((p) => p.kind === 'supply'));   // a PSU alone can be the driver
   let ans = { powerType: 'CC' };
   for (let q; (q = nextQuestion(narrow(parts, ans), ans));) { const v = Object.keys(q.groups)[0]; ans = { ...ans, [q.key]: q.key === 'outputs' ? Number(v) : v }; }
-  assert.ok(narrow(parts, ans).length >= 1 && narrow(parts, ans).length <= 4);
+  assert.ok(narrow(parts, ans).length >= 1 && narrow(parts, ans).length <= 5);   // DualDrive 562/A is one paired output, so it sits with the 1-output parts
   assert.equal(narrow(parts, { powerType: 'CC', currentA: 99 }).length, 0);   // nothing fits: by hand
 
   const sug = { name: 'Sent 50', kind: 'driver', powerType: 'CC', shared: 'observed' };   // says no ControlType or outputs

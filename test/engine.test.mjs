@@ -1640,7 +1640,7 @@ test('estimate: rowFilter leaves out the values ticked off, like an Excel pivot 
   assert.equal(engine.estimate(model, { rowFilter: { ControlTypeRef: cts } }).length, 0);
 });
 
-test('estimate: tunable (2 nodes or 2 addresses) and multi-address (>2) fittings get a line per row', () => {
+test('estimate: multi-address (>2) fittings get a line per row; tunable ones pool apart from single colour', () => {
   const head = '"Link_SecondaryPowerRef","ControlTypeRef","PositionTypeRef","SumQuantity","Unit_ControlAddressCount","MAX_SecondaryPowerNodes","SecondaryPowerType","PositionVoltage","PositionCurrent","SumVf","SumPower"';
   const requirements = engine.parseAssessment(`${head}
 "H1","DALI","C01r","1","1","1","CV","24","0","0","20"
@@ -1652,7 +1652,24 @@ test('estimate: tunable (2 nodes or 2 addresses) and multi-address (>2) fittings
   assert.deepEqual(requirements.map(engine.channelClass), [null, 'tunable', 'tunable', 'multi', 'tunable']);
   const p = engine.planFromRequirements({ requirements, inventory: [{ typeRef: 'CV', powerType: 'CV', voltageV: 24, maxPowerW: 100, nodes: [{ name: '1', maxPowerW: 100 }] }] }, 'H1');
   const keys = [...p.lines, ...p.unmatched].map((l) => l.key);
-  assert.equal(keys.length, 5, keys.join(' | ')); // the plain row, plus one line each for the other four
+  assert.equal(keys.length, 3, keys.join(' | ')); // the plain row, the three tunables together, the multi row
+});
+
+test('estimate: a paired output (OP.1-2) is one tunable set on one address', () => {
+  const head = '"Link_SecondaryPowerRef","ControlTypeRef","PositionTypeRef","ControlGrouptext","SumQuantity","Unit_ControlAddressCount","MAX_SecondaryPowerNodes","SecondaryPowerType","PositionVoltage","PositionCurrent","SumVf","SumPower"';
+  const requirements = engine.parseAssessment(`${head}
+"H1","DALI","A","G1","1","1","2","CC","0","0.25","20","5"
+"H1","DALI","A","G1","1","1","2","CC","0","0.25","20","5"
+"H1","DALI","A","G2","1","1","2","CC","0","0.25","20","5"
+`);
+  const dual = { typeRef: 'DUAL562', powerType: 'CC', currentA: 0.25, maxPowerW: 50, controlType: 'DALI',
+    nodes: [{ name: 'OP.1-2', maxFvV: 55 }] };
+  assert.equal(engine.setsOf(dual, 2), 1);
+  assert.equal(engine.setsOf({ nodes: [{ name: 'OP.1' }, { name: 'OP.2' }, { name: 'OP.3-4' }] }, 2), 2);
+  const p = engine.planFromRequirements({ requirements, inventory: [dual] }, 'H1');
+  assert.equal(p.unmatched.length, 0);
+  // G1's two fittings in series on one pair (40fV of 55); G2 cannot share that address
+  assert.equal(p.lines.reduce((n, l) => n + l.count, 0), 2);
 });
 
 test('estimate: a tunable fitting takes one output per channel, all on one driver', () => {
