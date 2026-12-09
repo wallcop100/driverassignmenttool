@@ -60,9 +60,7 @@ function variationRows(name, entries, approved) {
     const z = es[0].z;
     const s = approved.has(zone) ? BG : B;
     const label = z.hubRef && z.hubRef !== zone ? `${zone} (${z.hubRef})` : zone;
-    rows.push([{ v: label, s }, ...['', '', ''].map((v) => ({ v, s: s & G })), { v: total(es, 'qty'), s }, { v: total(es, 'loadW'), s },
-      { v: '', s: s & G }, { v: total(es.filter((e) => !e.unmatched), 'count'), s }, { v: '', s: s & G }, { v: '', s: s & G },
-      { v: approved.has(zone) ? 'Approved' : '', s: s & G }]);
+    rows.push([{ v: label, s }, ...Array(9).fill({ v: '', s: s & G }), { v: approved.has(zone) ? 'Approved' : '', s: s & G }]);
     for (const { l, unmatched } of es) {
       const groups = l.groupQty ? l.groupQty.map(([g]) => g).filter(Boolean) : [];
       rows.push(['', groups.join(', '), (l.locations ?? []).join(', '), (l.positionTypes ?? []).join(', '), n2(l.qty), n2(l.loadW),
