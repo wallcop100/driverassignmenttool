@@ -87,6 +87,14 @@ test('by hub: a hub of one line goes on the Other tab, every driver still counte
   assert.equal(totals.reduce((a, b) => a + b, 0), zones.reduce((a, x) => a + x.lines.reduce((n, l) => n + l.count, 0), 0));
 });
 
+test('a resumed session, with no assessment text, still writes a valid Assessment tab', async () => {
+  const model = buildEstimate(csv, types);
+  const bytes = await estimateWorkbook({ assessment: null, zones: estimate(model, {}), requirements: model.requirements, byHub: true });
+  const xml = new TextDecoder().decode(bytes);
+  assert.ok(!xml.includes('<cols></cols>'));
+  assert.match(XLSX.utils.sheet_to_json(XLSX.read(bytes).Sheets.Assessment, { header: 1 })[0][0], /resumed session/);
+});
+
 test('the working is one line of arithmetic', () => {
   const l = { limit: 'fV', qty: 7, perDriver: 2, count: 4,
     working: { keep: 0.9, slots: 1, maxFvV: 55, fvPer: 20, perNodeFv: 2 } };

@@ -143,7 +143,8 @@ function sheetXml({ rows, head, widths, filter, tab }) {
     + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
     + `<sheetPr>${tab ? `<tabColor rgb="${tab}"/>` : ''}<pageSetUpPr fitToPage="1"/></sheetPr>` // printed one page wide
     + (head ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${head}" topLeftCell="A${head + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : '')
-    + `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+    // an empty <cols/> is invalid OOXML: Excel offers to "recover" and drops the sheet
+    + (widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '')
     + `<sheetData>${body}</sheetData>${filter ? `<autoFilter ref="${filter}"/>` : ''}`
     + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>'
     + '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
@@ -174,6 +175,8 @@ function hubTypes(text) {
 
 // The assessment as the user gave it, numbers as numbers
 function rawRows(text) {
+  // a resumed session keeps the model, not the CSV it came from
+  if (!text) return [['The assessment as given is not in a resumed session. Load the hub again to include it.']];
   const data = Papa.parse(text ?? '', { skipEmptyLines: true }).data;
   return data.map((r, i) => r.map((v) => (i === 0 ? { v, s: B }
     : v !== '' && /^-?\d+(\.\d+)?(e[-+]?\d+)?$/i.test(v.trim()) ? Number(v) : v)));
