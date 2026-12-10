@@ -29,9 +29,10 @@ names and badge. `dat-autodeploy.timer` keeps Connected on Pages' build. The hos
 
 ## Blocked / needs Erik
 
-- Driver "Use With/For" notes (PR on `feat/driver-matrix`): redeploy DJ 101681 from `sysex-overlay-DJ101681.sql` so the embedded tool gets the note columns. Needs Erik's OK.
 
 ## Log
+
+- **2026-12-10 (merged, PR #66 → dev 2086ad1):** DJ 101681 redeployed as V1.16 (revisions 103-105) by surgical edits adding Details, Description, InternalNotesText, ExternalNotesText and ExtRef to the type CSV; not yet run on a live page. After review: the matrix and Check Other Load moved under View, the exports under one Export menu, headers show the driver name, and an E/Em PositionType now ranks EM drivers first (an ordinary one still ranks them last, unflagged when EM is the only fit). The local `sysex-overlay-DJ101681.sql` still drifts from live on line numbers; re-copy from `get_datajoin` before the next edit.
 
 - **2026-12-10 (driver Use With/For notes + matrix, branch `feat/driver-matrix`):** Project 5452 set 110380: drivers noted "For A1b type's" etc. were ignored. `useFor.js` reads the notes (Details, ExtRef, notes, Description, Name) loosely: a ref that is not a PositionType stands for its lettered family ("A2" is A2a/A2b/A2c, never A20 or A2E). Sizing ranks a noted type first and still takes it on a mismatch (flagged); one that cannot be sized gets `noteIssue`. The estimate shows a "Use For" chip and a red triangle. The Matrix button shows PositionType x driver across every hub, filled by the engine; a cell is allowed/ruled out per PositionType (`ruledOut`, set-level beside `ownLine`), and the engine picks among the drivers left in, so single- and dual-output can both stay in (Erik, 2026-12-10, replacing the first cut's bulk FORCE_TYPE). Column headers show ratings and outputs, with a hover card. Not parsed: ranges ("A1-A3") and words. In overlay mode the page has one hub, so the matrix has one too. `npm test` 414 pass; Playwright screenshots on the demo.
 
