@@ -4,9 +4,11 @@
 // So it is read loosely: a ref that is a PositionType here is that type; one that is not
 // stands for its lettered family ("A2" is A2a, A2b, A2c; never A20 or the emergency A2E).
 // Refs that name no PositionType in this model are ignored, which is what keeps wattages,
-// model numbers and the like out of it.
+// model numbers and the like out of it. A note that is plainly "For <refs> type's" still
+// dedicates its driver when none of those types is on this set.
 // shortcut: ranges ("A1-A3") and words ("all downlights") are not read; add when a project uses them.
 const TOKEN = /[A-Za-z]+\d+[A-Za-z]*/g;
+const FOR_NOTE = /^\s*(?:use\s+)?for\s+[A-Za-z]+\d.*\btype/i;
 
 export function expandRef(token, pts) {
   if (pts.has(token)) return [token];
@@ -17,9 +19,11 @@ export function expandRef(token, pts) {
 export function noteTargets(inventory, pts) {
   const out = new Map();
   for (const t of inventory ?? []) {
-    for (const n of t.notes ?? []) {
+    // a preset (ratings filled in) replaces the library row, but the notes are still the design's
+    for (const n of t.notes ?? t.designDB?.notes ?? []) {
       const hit = [...new Set((n.text.match(TOKEN) ?? []).flatMap((x) => expandRef(x, pts)))];
-      if (hit.length) { out.set(t.typeRef, { typeRef: t.typeRef, col: n.col, text: n.text, positionTypes: hit }); break; }
+      // "For M5 type's" on a set with no M5 still dedicates the driver: it serves nothing here
+      if (hit.length || FOR_NOTE.test(n.text)) { out.set(t.typeRef, { typeRef: t.typeRef, col: n.col, text: n.text, positionTypes: hit }); break; }
     }
   }
   return out;
