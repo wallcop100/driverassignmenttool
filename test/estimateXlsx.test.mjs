@@ -31,12 +31,12 @@ test('the book: raw first, a sheet per variation, every driver counted, approved
   assert.equal(wb.SheetNames.at(-1), 'Assumptions');
   const rules = XLSX.utils.sheet_to_json(wb.Sheets.Assumptions, { header: 1 });
   assert.ok(rules.some((r) => r[1] === 'ControlGroups' && r[2] === 'Per driver'));
-  const totals = wb.SheetNames.slice(1, -1).map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 })
+  const totals = wb.SheetNames.slice(2, -1).map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 })
     .find((r) => r[0] === 'Total')[7] ?? 0);
   assert.equal(totals.reduce((a, b) => a + b, 0), zones.reduce((a, z) => a + z.lines.reduce((n, l) => n + l.count, 0), 0));
   // the approved hub's row is filled (style 3), others are not
   const styled = XLSX.read(bytes, { cellStyles: true });
-  const fills = Object.values(styled.Sheets[wb.SheetNames[1]]).filter((c) => c?.t === 's' && /^HUB-/.test(c.v))
+  const fills = Object.values(styled.Sheets[wb.SheetNames[2]]).filter((c) => c?.t === 's' && /^HUB-/.test(c.v))
     .map((c) => [c.v, c.s?.fgColor?.rgb ?? null]);
   assert.ok(fills.length > 1);
   for (const [h, rgb] of fills) assert.equal(rgb, h === hub ? 'C6EFCE' : null, h);
@@ -50,7 +50,7 @@ test('by hub: a sheet per hub, the same drivers, the approved hub green', async 
   const wb = XLSX.read(bytes);
   assert.equal(wb.SheetNames[0], 'Assessment');
   assert.equal(wb.SheetNames.at(-1), 'Assumptions');
-  const hubs = wb.SheetNames.slice(1, -1);
+  const hubs = wb.SheetNames.slice(2, -1);
   assert.ok(hubs.length > 1 && hubs.every((n) => /^HUB-/.test(n)), hubs.join());
   const totals = hubs.map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 }).find((r) => r[0] === 'Total')[7] ?? 0);
   assert.equal(totals.reduce((a, b) => a + b, 0), zones.reduce((a, z) => a + z.lines.reduce((n, l) => n + l.count, 0), 0));
@@ -72,6 +72,23 @@ test('by hub: the synopsis says what to add or remove against the DesignDB', asy
   assert.deepEqual(rows.find((r) => r[6] === 'ET-OLD-01 Gone').slice(7), [0, 1, 'Remove 1']);
 });
 
+test('Design vs estimate: each hub that differs; a note when there is no DesignDB', async () => {
+  const model = buildEstimate(csv, types);
+  const zones = estimate(model, {});
+  const z = zones.find((x) => x.lines.length);
+  const t = z.lines[0].typeRef;
+  const want = z.lines.filter((l) => l.typeRef === t).reduce((a, l) => a + l.count, 0);
+  const placed = { [z.zone]: { [t]: { label: t, n: want + 3 } } };
+  const wb = XLSX.read(await estimateWorkbook({ assessment: csv, zones, requirements: model.requirements, placed }));
+  assert.equal(wb.SheetNames[1], 'Design vs estimate');
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets['Design vs estimate'], { header: 1 });
+  assert.deepEqual(rows.find((r) => String(r[1]).startsWith(t)).slice(2), [want, want + 3, 'Remove 3']);
+  assert.ok(!rows.some((r) => r[0] === 'Whole job'));
+  assert.ok(rows.some((r) => String(r[0]).startsWith('Hubs that differ')));
+  const none = XLSX.read(await estimateWorkbook({ assessment: csv, zones, requirements: model.requirements }));
+  assert.match(XLSX.utils.sheet_to_json(none.Sheets['Design vs estimate'], { header: 1 })[1][0], /not loaded/);
+});
+
 test('by hub: a hub of one line goes on the Other tab, every driver still counted', async () => {
   const model = buildEstimate(csv, types);
   const zones = estimate(model, {});
@@ -83,7 +100,7 @@ test('by hub: a hub of one line goes on the Other tab, every driver still counte
   assert.equal(wb.SheetNames.at(-2), 'Other');
   const other = XLSX.utils.sheet_to_json(wb.Sheets.Other, { header: 1 });
   assert.ok(other.some((r) => String(r[0]).startsWith(z.zone)));
-  const totals = wb.SheetNames.slice(1, -1).map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 }).find((r) => r[0] === 'Total')[7] ?? 0);
+  const totals = wb.SheetNames.slice(2, -1).map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 }).find((r) => r[0] === 'Total')[7] ?? 0);
   assert.equal(totals.reduce((a, b) => a + b, 0), zones.reduce((a, x) => a + x.lines.reduce((n, l) => n + l.count, 0), 0));
 });
 

@@ -400,6 +400,24 @@ export function hubRows(hub = null) {
   return out;
 }
 
+// The driver types the DesignDB already places in each hub: { [zone]: { [typeRef]: { label, n } } },
+// or null when no hub rows are loaded (CSV only, or a resumed session whose DesignDB wasn't re-read).
+export function placedByHub(zones) {
+  const lib = typeInfo();
+  let any = false;
+  const out = Object.fromEntries(zones.map((z) => {
+    const have = {};
+    const { elements } = Object.keys(hubRows(z.zone).elements).length ? hubRows(z.zone) : hubRows(z.hubRef);
+    for (const e of Object.values(elements)) {
+      if (!lib[e.typeRef]) continue;
+      any = true;
+      (have[e.typeRef] ??= { label: `${e.typeRef}${lib[e.typeRef].name ? ` ${lib[e.typeRef].name}` : ''}`, n: 0 }).n += e.quantity;
+    }
+    return [z.zone, have];
+  }));
+  return any ? out : null;
+}
+
 // { [elementRef]: Parameters }
 export const elementParams = () => Object.fromEntries(Object.values(hubRows().elements)
   .filter((e) => e.parameters).map((e) => [e.ref, e.parameters]));
