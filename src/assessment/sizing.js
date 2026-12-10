@@ -617,3 +617,15 @@ export const LIMITS = {
   'driver W': { label: 'Driver watts', blurb: "The driver's total wattage, less the spare margin, ran out first. Its outputs had voltage to spare." },
   outputs: { label: 'Outputs', blurb: 'Groups that must stay on separate outputs ran out of outputs before the driver ran out of watts.' },
 };
+
+// The estimate against the drivers the DesignDB already places in the same hubs, per driver type.
+// placed: { [hub]: { [typeRef]: { label, n } } }. delta > 0 means add, < 0 remove.
+export function compareDesign(zones, placed) {
+  const by = new Map();
+  const row = (t, label) => by.get(t) ?? by.set(t, { typeRef: t, label, estimate: 0, design: 0 }).get(t);
+  for (const z of zones) {
+    for (const l of z.lines) row(l.typeRef, `${l.typeRef}${l.name ? ` ${l.name}` : ''}`).estimate += l.count;
+    for (const [t, { label, n }] of Object.entries(placed?.[z.zone] ?? {})) row(t, label).design += n;
+  }
+  return [...by.values()].map((r) => ({ ...r, delta: r.estimate - r.design })).sort((a, b) => a.typeRef.localeCompare(b.typeRef));
+}

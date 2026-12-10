@@ -7,7 +7,7 @@
 // SheetJS community edition cannot write fills, so the OOXML is written here
 // and only zipped by SheetJS (its CFB container).
 import Papa from 'papaparse';
-import { channelClass, ESTIMATE_WARNING, LIMITS } from './assessment/sizing.js';
+import { channelClass, compareDesign, ESTIMATE_WARNING, LIMITS } from './assessment/sizing.js';
 
 const n2 = (n) => (n == null ? n : +(+n).toFixed(2));
 
@@ -99,23 +99,12 @@ function pivotRows(name, entries, approved, { byHub = false, other = false, plac
   }
   // the sheet's hubs against what the DesignDB already places there: the estimate, then add or remove
   if (byHub && placed) {
-    const have = {};
-    for (const zone of new Set(entries.map((e) => e.z.zone))) {
-      for (const [t, { label, n }] of Object.entries(placed[zone] ?? {})) (have[t] ??= { label, n: 0 }).n += n;
-    }
-    const want = new Map();
-    for (const { l } of drivers) {
-      const w = want.get(l.typeRef) ?? { label: `${l.typeRef}${l.name ? ` ${l.name}` : ''}`, n: 0 };
-      w.n += l.count;
-      want.set(l.typeRef, w);
-    }
-    for (const [t, { label }] of Object.entries(have)) if (!want.has(t)) want.set(t, { label, n: 0 });
-    if (want.size) {
+    const diff = compareDesign([...new Set(entries.map((e) => e.z))], placed);
+    if (diff.length) {
       rows.push([], [{ v: 'Drivers by type', s: B }, '', '', '', '', '', { v: 'Driver', s: B }, { v: 'Estimate', s: B },
         { v: 'In DesignDB', s: B }, { v: 'Add / remove', s: B }]);
-      for (const [t, { label, n }] of [...want].sort(([a], [b]) => a.localeCompare(b))) {
-        const d = n - (have[t]?.n ?? 0);
-        rows.push(['', '', '', '', '', '', label, n, have[t]?.n ?? 0, d > 0 ? `Add ${d}` : d < 0 ? `Remove ${-d}` : 'None']);
+      for (const { label, estimate: n, design, delta: d } of diff) {
+        rows.push(['', '', '', '', '', '', label, n, design, d > 0 ? `Add ${d}` : d < 0 ? `Remove ${-d}` : 'None']);
       }
     }
   } else if (by.size) {
@@ -255,12 +244,29 @@ export function estimateSheets({ assessment, zones, requirements, approved = new
     const rest = all.filter(small).flatMap(([, es]) => es);
     pages = [...all.filter((p) => !small(p)).map(([n, es]) => [n, es, false]), ...(rest.length ? [['Other', rest, true]] : [])];
   }
-  const names = sheetNames(['Assessment', ...pages.map(([n]) => n), 'Assumptions']);
+  const names = sheetNames(['Assessment', 'Design vs estimate', ...pages.map(([n]) => n), 'Assumptions']);
   return [
     { name: names[0], rows: raw, head: 1, widths: (raw[0] ?? []).map(() => 14), filter: raw[0] ? `A1:${col(raw[0].length - 1)}1` : null },
-    ...pages.map(([n, entries, other], i) => ({ name: names[i + 1], ...pivotRows(n, entries, approved, { byHub, other, placed }) })),
+    { name: names[1], ...designRows(zones, placed) },
+    ...pages.map(([n, entries, other], i) => ({ name: names[i + 2], ...pivotRows(n, entries, approved, { byHub, other, placed }) })),
     { name: names[names.length - 1], ...assumptionRows(options) },
   ];
+}
+
+// Each hub whose drivers differ from what the DesignDB already places there.
+function designRows(zones, placed) {
+  const rows = [[{ v: 'Design vs estimate', s: B }]];
+  const widths = [26, 52, 10, 12, 14];
+  if (!placed) {
+    rows.push(['The DesignDB\'s hubs were not loaded, so there is nothing to compare. Attach the DesignDB and export again.']);
+    return { rows, widths };
+  }
+  const line = ({ label, estimate, design, delta }) => [label, estimate, design, delta > 0 ? `Add ${delta}` : delta < 0 ? `Remove ${-delta}` : 'None'];
+  const head = (a) => [a, 'Driver', 'Estimate', 'In DesignDB', 'Add / remove'].map((v) => ({ v, s: B }));
+  const differ = zones.map((z) => [z, compareDesign([z], placed).filter((r) => r.delta)]).filter(([, rs]) => rs.length);
+  rows.push(['What the estimate needs against the drivers the DesignDB already places in the same hub.'], [], head(`Hubs that differ: ${differ.length} of ${zones.length}`));
+  for (const [z, rs] of differ) rs.forEach((r, i) => rows.push([i ? '' : hubLabel(z), ...line(r)]));
+  return { rows, widths, head: 4 };
 }
 
 const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'

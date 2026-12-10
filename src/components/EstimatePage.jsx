@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { listSessions } from '../persist.js';
-import { compareEstimate, ESTIMATE_WARNING, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads, LIMITS, noteTargets, modelPositionTypes } from '../engine.js';
+import { compareEstimate, ESTIMATE_WARNING, compareDesign, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads, LIMITS, noteTargets, modelPositionTypes } from '../engine.js';
 import { effectiveDrivers } from '../state.js';
 import { ratingsOf } from '../typeFaults.js';
 import { openReport } from '../bugReports.js';
@@ -77,6 +77,66 @@ const LoadBar = ({ load, rated, keep }) => (
     {keep < 1 && <b className="est-spare" style={{ width: `${Math.round((1 - keep) * 100)}%` }} />}
   </div>
 );
+
+// What the shown hubs' estimate needs against the drivers the DesignDB already places there.
+// Folded to one line by default: the totals are what you look for, the types when they differ.
+function DesignVsEstimate({ zones, state, dispatch }) {
+  const [open, setOpen] = useState(false);
+  const [read, setRead] = useState(0);
+  const [msg, setMsg] = useState(null);
+  const input = useRef(null);
+  const placed = useMemo(() => api.placedByHub(zones), [zones, read]);
+  if (!zones.length) return null;
+  // a resumed session keeps the model but not the DesignDB's hub rows, unless the browser still lets it re-read the file
+  const attach = async (file) => {
+    if (!file) return;
+    setMsg('Reading…');
+    try {
+      const model = await api.attachDesignDb(file, state.presets);
+      if (model) dispatch({ type: 'SET_MODEL', model });
+      setRead((n) => n + 1);
+      setMsg(null);
+    } catch (e) {
+      setMsg(e.message);
+    }
+  };
+  if (!placed) {
+    return (
+      <div className="small text-secondary mt-2">
+        Design vs estimate: the DesignDB's hubs aren't loaded, so there is nothing to compare.
+        {!isEmbedded() && <>
+          {' '}<button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={() => input.current?.click()}>Attach the DesignDB</button>
+          <input ref={input} type="file" accept=".xlsx,.xlsm" hidden onChange={(e) => { attach(e.target.files[0]); e.target.value = ''; }} />
+          {msg && <> {msg}</>}
+        </>}
+      </div>
+    );
+  }
+  const diff = compareDesign(zones, placed);
+  const add = diff.reduce((n, r) => n + Math.max(r.delta, 0), 0);
+  const remove = diff.reduce((n, r) => n + Math.max(-r.delta, 0), 0);
+  const word = (d) => (d > 0 ? `Add ${d}` : d < 0 ? `Remove ${-d}` : 'None');
+  return (
+    <div className="mt-2 small">
+      <button type="button" className="pv-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="est-caret">{open ? '▾' : '▸'}</span>
+        <strong>Design vs estimate</strong>{zones.length > 1 ? ` (${zones.length} hubs)` : ''}: {add || remove ? `add ${add}, remove ${remove}` : 'the DesignDB matches the estimate'}
+      </button>
+      {open && (
+        <table className="table table-sm w-auto mt-1 mb-0">
+          <thead><tr><th>Driver</th><th className="text-end">Estimate</th><th className="text-end">In DesignDB</th><th>Add / remove</th></tr></thead>
+          <tbody>
+            {diff.map((r) => (
+              <tr key={r.typeRef} className={r.delta ? '' : 'text-secondary'}>
+                <td>{r.label}</td><td className="text-end">{r.estimate}</td><td className="text-end">{r.design}</td><td>{word(r.delta)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
 
 const Info = ({ text }) => (
   <Tooltip content={text}>
@@ -1081,19 +1141,8 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     const all = await api.estimate({ ...opts, rowFilter: null }, null);
     const signed = new Set(all.filter((z) => state.approvedHubs[z.zone] === hubSig(z)).map((z) => z.zone));
     const { estimateWorkbook } = await import('../estimateXlsx.js');
-    // drivers the DesignDB already places in each hub; none loaded (CSV only) means no add/remove column
-    const lib = api.typeInfo();
-    const placed = Object.fromEntries(all.map((z) => {
-      const have = {};
-      for (const e of Object.values(api.hubRows(z.zone).elements)) {
-        if (!lib[e.typeRef]) continue;
-        const h = have[e.typeRef] ??= { label: `${e.typeRef}${lib[e.typeRef].name ? ` ${lib[e.typeRef].name}` : ''}`, n: 0 };
-        h.n += e.quantity;
-      }
-      return [z.zone, have];
-    }));
     const bytes = await estimateWorkbook({ assessment: api.rawAssessment(), zones: all, requirements: state.model.requirements,
-      approved: signed, options: opts, byHub, placed: Object.values(placed).some((h) => Object.keys(h).length) ? placed : null });
+      approved: signed, options: opts, byHub, placed: api.placedByHub(all) });
     const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '');
     api.saveXlsx(bytes, `DriverAssessment-${byHub ? 'ByHub-' : ''}${stamp}.xlsx`);
   };
@@ -1418,6 +1467,8 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
       )}
 
       {error && <div className="alert alert-danger py-2 mt-2">{error}</div>}
+
+      <DesignVsEstimate zones={shown} state={state} dispatch={dispatch} />
 
       {/* a pivot: Hub > ControlGroup, the totals as values, the driver as helper columns */}
       <div className="est-pivot-wrap mt-3">
