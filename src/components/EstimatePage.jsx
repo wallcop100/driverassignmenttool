@@ -581,7 +581,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     const linesOf = (pt) => items.filter(({ l }) => ptsOf(l).includes(pt));
     const noteFor = (t, pt) => noted.get(t)?.positionTypes.includes(pt);
     // a "For" note is exclusive both ways (same rule as the engine's byNote)
-    const keptElse = (t, pt) => (noted.get(t) ? !noteFor(t, pt) : [...noted.values()].some((n) => n.positionTypes.includes(pt)) && !linesOf(pt).some(({ l }) => l.noteIssue));
+    const keptElse = (t, pt) => (noted.get(t) ? !noteFor(t, pt) : [...noted.values()].some((n) => n.positionTypes.includes(pt)));
     const isOut = (pt, t) => !!state.ruledOut[pt]?.includes(t);
     const cols = driverTypes.filter((t) => items.some(({ l }) => l.typeRef === t || l.fitTypes?.includes(t))
       || pts.some((pt) => noteFor(t, pt)));
@@ -659,7 +659,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                         c.forced ? 'forced by hand on a line' : c.viaNote ? 'picked by its Use With/For note' : use ? 'automatic pick' : null,
                         c.note ? `its note: "${noted.get(t).text}"` : null,
                         c.out ? 'ruled out: the engine will not pick it' : c.only ? 'only: the one driver the engine may pick'
-                          : c.elsewhere ? (noted.get(t) ? `its note keeps it for ${noted.get(t).positionTypes.join(', ')}` : `${pt} has its own driver by note`)
+                          : c.elsewhere ? (noted.get(t) ? `its note keeps it for ${noted.get(t).positionTypes.join(', ') || 'types not on this set'}` : `${pt} has its own driver by note`)
                           : c.fits ? 'allowed: fits these fittings' : 'does not fit these fittings',
                         c.fits ? (c.out ? 'click to allow it' : c.only || fitsFor(pt).length < 2 ? 'click to rule it out' : 'click to make it the only one') : null,
                       ].filter(Boolean).join(' · ');
@@ -833,7 +833,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
           </div>
           <div className="est-tr-sub">Rated {w.maxPowerW} W{w.maxFvV ? ` · ${w.maxFvV} V` : ''} − {spare} · {how}</div>
           {l.forcedIssue && <div className="est-tr-sub est-tr-warn">Forced type not used: {l.forcedIssue}</div>}
-          {l.noteIssue && <div className="est-tr-sub est-tr-warn">Driver note not used: {l.noteIssue}</div>}
+          {l.noteIssue && <div className="est-tr-sub est-tr-warn">Driver note: {l.noteIssue}</div>}
           {l.emIssue && <div className="est-tr-sub est-tr-warn">Emergency driver on {l.emIssue}, which is not an E/Em type: check it is meant to be emergency.</div>}
           {others.length > 0 && (
             <details className="est-tr-alt">
@@ -1004,7 +1004,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
           </Tooltip>
         )}
         {l.noteIssue && (
-          <Tooltip content={[['Driver note not used', ''], l.noteIssue]}>
+          <Tooltip content={[['Driver note', ''], l.noteIssue]}>
             <Icon name="report_problem" cls="est-forced bad" label="Driver note not used" />
           </Tooltip>
         )}

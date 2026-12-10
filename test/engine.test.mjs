@@ -1808,14 +1808,28 @@ test('a driver note naming the fittings picks that driver, read loosely, and say
   // a noted type that does not match is still taken, and flagged
   assert.equal(lines.A20.typeRef, 'ET-CCR-D-350-1CH-01');
   assert.ok(lines.A20.viaNote && lines.A20.mismatch);
-  // one with no ratings leaves the automatic pick, flagged
-  assert.equal(lines.B1.typeRef, 'ET-CCR-D-300-1CH-01');
-  assert.equal(lines.B1.viaNote, null);
-  assert.match(lines.B1.noteIssue, /ET-CCR-D-TBC-1CH-01 is named for these by its Details note/);
+  // one with no ratings (TBC) is still taken for its types, counted one per output, and flagged
+  assert.equal(lines.B1.typeRef, 'ET-CCR-D-TBC-1CH-01');
+  assert.equal(lines.B1.count, 1);
+  assert.equal(lines.B1.viaNote.typeRef, 'ET-CCR-D-TBC-1CH-01');
+  assert.match(lines.B1.noteIssue, /ET-CCR-D-TBC-1CH-01 is named for these by its Details note.*no ratings/);
   // a forced type wins over a note
   const forced = byPt({ forced: { [`P1|${lines.A2a.key}`]: 'ET-CCR-D-300-1CH-01' } });
   assert.equal(forced.A2a.typeRef, 'ET-CCR-D-300-1CH-01');
   assert.equal(forced.A2a.viaNote, null);
+});
+
+test('a For note still holds once the type has ratings filled in, and for types not on this set', () => {
+  // 5452: every driver had its ratings from the datasheet (a preset), which dropped the notes;
+  // and 08 is "For M5" on a set with no M5, so it was free for every other CV type
+  const types = ctDali('ElementTypeRef,MaxPower(W),CurrentRange,NodeMaxForwardVoltage(fV),Channels,Details\n'
+    + 'ET-CCR-D-300-1CH-02,,,,1,For C1 types\nET-CCR-D-300-1CH-08,50,0.3,55,1,For M5 types\nET-CCR-D-300-1CH-09,50,0.3,55,1,\n');
+  const rows = 'P1,Study,DALI,CG1,C1,1,1,CC,,0.3,35,11.8\nP1,Study,DALI,CG2,D9,1,1,CC,,0.3,35,11.8\n';
+  const m = engine.buildEstimate(ASSESS_HEAD + rows, types, [preset({ typeRef: 'ET-CCR-D-300-1CH-02', maxPowerW: 50, currentA: 0.3, channels: 1 })]);
+  const lines = Object.fromEntries(engine.estimate(m, { margin: 0.05 })[0].lines.map((l) => [l.positionTypes[0], l]));
+  assert.equal(lines.C1.typeRef, 'ET-CCR-D-300-1CH-02');
+  assert.equal(lines.C1.viaNote?.typeRef, 'ET-CCR-D-300-1CH-02');
+  assert.equal(lines.D9.typeRef, 'ET-CCR-D-300-1CH-09');
 });
 
 test('a For note is exclusive both ways', () => {

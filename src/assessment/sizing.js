@@ -411,9 +411,8 @@ export function planFromRequirements(model, zone, opts = {}) {
     const out = (t) => pts.some((p) => ruledOut[p]?.includes(t));
     // A "For" note is exclusive both ways: the driver serves only the types it names,
     // and a named type gets only its noted driver (5452's 24V CV parts differ only by profile).
-    // a noted driver with nothing to size it on (TBC) does not hold its types back
-    const sizable = (n) => { const t = model.inventory.find((x) => x.typeRef === n.typeRef); return !!(t && size(t)); };
-    const notedFor = (p) => noted.some((n) => n.positionTypes.includes(p) && sizable(n));
+    // That holds for a noted driver with no ratings yet (TBC) too (Erik, 2026-12-10).
+    const notedFor = (p) => noted.some((n) => n.positionTypes.includes(p));
     const byNote = (t) => { const n = noted.find((x) => x.typeRef === t);
       return pts.every((p) => (n ? n.positionTypes.includes(p) : !notedFor(p))); };
     const cands = fits.filter((c) => !out(c.t.typeRef) && byNote(c.t.typeRef));
@@ -441,13 +440,18 @@ export function planFromRequirements(model, zone, opts = {}) {
     let forcedIssue = null;
     let noteIssue = null;
     // A noted type that does not fit is still taken, like a forced one, and flagged.
-    // One with nothing to size it on leaves the automatic pick, also flagged.
+    // One with nothing to size it on (TBC) is still taken, counted at one fitting per output, and flagged.
     if (named.length && !isNamed(auto)) {
       const n = named[0];
       const t = model.inventory.find((x) => x.typeRef === n.typeRef);
       const c = t && size(t);
       if (c) { c.mismatch = mismatchOf(t, units, allowLocal); best = c; }
-      else noteIssue = `${n.typeRef} is named for these by its ${n.col} note ("${n.text}") but cannot be sized: check its ratings and outputs`;
+      else if (t) {
+        const outs = Math.max(1, t.nodes?.length ?? 0);
+        best = { t, count: Math.ceil(group.length / Math.max(1, Math.floor(outs / Math.max(1, ch)))), perDriver: null, outputs: outs,
+          perNode: null, limit: 'unrated', working: null, waste: 0, spareOutputs: 0, em: isEmergency(t.typeRef) ? 1 : 0 };
+        noteIssue = `${n.typeRef} is named for these by its ${n.col} note ("${n.text}") but has no ratings to size on: count assumes one fitting per output`;
+      }
     }
     if (want && want !== best?.t.typeRef) {
       const t = model.inventory.find((x) => x.typeRef === want);
@@ -484,7 +488,7 @@ export function planFromRequirements(model, zone, opts = {}) {
       working: best.working,
       considered: [...(cands.includes(best) ? [] : [best]), ...cands.slice(0, 6)].map((c) => ({
         typeRef: c.t.typeRef, name: c.t.name || '',
-        count: c.count, outputs: c.t.nodes.length, spareW: Math.round(c.waste), spareOutputs: c.spareOutputs, em: !!c.em,
+        count: c.count, outputs: c.t.nodes?.length ?? 0, spareW: Math.round(c.waste), spareOutputs: c.spareOutputs, em: !!c.em,
         taken: c === best, auto: c === auto, mismatch: c.mismatch ?? null, noted: isNamed(c),
         lostOn: c === auto || !cands.includes(c) ? null : lostOn(c) })),
       fitTypes: fits.map((c) => c.t.typeRef),   // ruled-out ones too: the matrix still shows they fit
