@@ -152,7 +152,7 @@ function assumptionRows(o = {}) {
       'Per driver: a driver serves one room. Per output: one room per output.'],
     ['Keep separate', 'Own line', [...new Set(o.ownLine ?? [])].join(', ') || 'Default',
       'PositionTypes ending E or Em (emergency) get a line of their own; the types listed are toggled against that.'],
-    ['Choice', 'Pick driver by', PICK[pick] ?? pick, 'Which type wins when several fit. Emergency stock always loses.'],
+    ['Choice', 'Pick driver by', PICK[pick] ?? pick, 'Which type wins when several fit. Emergency stock loses, except on an emergency (E/Em) PositionType, where it wins.'],
     ['Choice', 'Spare margin', `${Math.round((o.margin ?? 0.05) * 100)}%`, 'Every driver and output is filled to the rest of its rating.'],
     ['Choice', 'Local drivers', o.allowLocal ? 'Allowed' : 'Left out', 'Switched, unaddressed stock.'],
     ['Choice', 'Forced types', forced.length ? `${forced.length} line${forced.length === 1 ? '' : 's'}` : 'None',

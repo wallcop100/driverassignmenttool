@@ -416,8 +416,10 @@ export function planFromRequirements(model, zone, opts = {}) {
     // two apart is also why the loser lost.
     const named = pts.length ? noted.filter((n) => !out(n.typeRef) && pts.every((p) => n.positionTypes.includes(p))) : [];
     const isNamed = (c) => named.some((n) => n.typeRef === c?.t.typeRef);
+    // An emergency PositionType (suffix E/Em) is exactly what the EM stock is for, so there it comes first.
+    const emLine = pts.length > 0 && pts.every((p) => /Em?$/.test(p));
     const rules = [[(c) => (isNamed(c) ? 0 : 1), 'its driver note names another type'],
-      RANK.em, ...PICK_BY[pickBy] ?? PICK_BY.single];
+      emLine ? [(c) => 1 - c.em, 'not emergency stock'] : RANK.em, ...PICK_BY[pickBy] ?? PICK_BY.single];
     const better = (a, b) => rules.reduce((d, [f]) => d || f(a) - f(b), 0);
     cands.sort(better);
     const auto = cands[0];
