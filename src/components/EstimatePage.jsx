@@ -1332,19 +1332,23 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
         )}
 
         <span className="flex-grow-1" />
-        <button type="button" className="hub-tb" onClick={exportCsv}>
-          <span className="material-icons">download</span>Export CSV
-        </button>
-        {!isEmbedded() && (
-          <button type="button" className="hub-tb" onClick={() => exportXlsx().catch((e) => setError(e.message))}
-            title="Every hub: the assessment as given, then a sheet per variation with the working. Approved hubs are green.">
-            <span className="material-icons">table_view</span>Export XLSX
-          </button>
-        )}
-        <button type="button" className="hub-tb is-solid" onClick={() => setPatchOpen(true)}
-          title="An ExcelScript that appends these drivers to the Elements sheet">
-          <span className="material-icons">{copied ? 'check' : 'content_copy'}</span>{copied ? 'Copied' : 'Copy Elements patch…'}
-        </button>
+        <span className="hub-menuwrap">
+          {menuButton('export', 'download', 'Export')}
+          {bar === 'export' && (
+            <div style={menuAt} className="hub-menu">
+              <button type="button" className="hub-mi" onClick={() => { exportCsv(); setBar(null); }}>
+                <span className="material-icons">download</span><span className="grow">Export CSV</span></button>
+              {!isEmbedded() && (
+                <button type="button" className="hub-mi" onClick={() => { exportXlsx().catch((e) => setError(e.message)); setBar(null); }}
+                  title="Every hub: the assessment as given, then a sheet per variation with the working. Approved hubs are green.">
+                  <span className="material-icons">table_view</span><span className="grow">Export XLSX</span></button>
+              )}
+              <button type="button" className="hub-mi" onClick={() => { setPatchOpen(true); setBar(null); }}
+                title="An ExcelScript that appends these drivers to the Elements sheet">
+                <span className="material-icons">{copied ? 'check' : 'content_copy'}</span><span className="grow">{copied ? 'Copied' : 'Copy Elements patch…'}</span></button>
+            </div>
+          )}
+        </span>
       </div>
 
       {zone && !rows.length && (
