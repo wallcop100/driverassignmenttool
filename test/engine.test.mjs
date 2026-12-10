@@ -1818,6 +1818,22 @@ test('a driver note naming the fittings picks that driver, read loosely, and say
   assert.equal(forced.A2a.viaNote, null);
 });
 
+test('a For note is exclusive both ways', () => {
+  // identical parts that differ only by profile, as on 5452's 24V CV drivers
+  const types = ctDali('ElementTypeRef,MaxPower(W),CurrentRange,NodeMaxForwardVoltage(fV),Channels,Details\n'
+    + 'ET-CCR-D-300-1CH-02,50,0.3,55,1,For C1 types\nET-CCR-D-300-1CH-03,50,0.3,55,1,For D5 types\nET-CCR-D-300-1CH-09,50,0.3,55,1,\n');
+  const est = (ts, rows) => engine.estimate(engine.buildEstimate(ASSESS_HEAD + rows, ctDali(ts)), { margin: 0.05 })[0];
+  const rows = 'P1,Study,DALI,CG1,D5,1,1,CC,,0.3,35,11.8\nP1,Study,DALI,CG2,D9,1,1,CC,,0.3,35,11.8\nP1,Study,DALI,CG3,C1,1,1,CC,,0.3,35,11.8\n';
+  const lines = Object.fromEntries(engine.estimate(engine.buildEstimate(ASSESS_HEAD + rows, types), { margin: 0.05 })[0].lines.map((l) => [l.positionTypes[0], l]));
+  assert.equal(lines.C1.typeRef, 'ET-CCR-D-300-1CH-02');
+  assert.equal(lines.D5.typeRef, 'ET-CCR-D-300-1CH-03');
+  assert.equal(lines.D9.typeRef, 'ET-CCR-D-300-1CH-09');      // never a driver kept for others
+  // with no free driver, D9 gets none, and says why
+  const z = est('ElementTypeRef,MaxPower(W),CurrentRange,NodeMaxForwardVoltage(fV),Channels,Details\n'
+    + 'ET-CCR-D-300-1CH-02,50,0.3,55,1,For C1 types\n', rows);
+  assert.match(z.unmatched.find((u) => u.positionTypes[0] === 'D9').reason, /"For" notes/);
+});
+
 test('the matrix rules drivers out per PositionType and the engine picks among the rest', () => {
   const types = ctDali('ElementTypeRef,MaxPower(W),CurrentRange,NodeMaxForwardVoltage(fV),Channels\n'
     + 'ET-CCR-D-300-1CH-01,50,0.3,55,1\nET-CCR-D-300-2CH-01,50,0.3,55,2\n');

@@ -409,7 +409,14 @@ export function planFromRequirements(model, zone, opts = {}) {
     const fits = sizingCandidates(model.inventory, units, allowLocal).map(size).filter(Boolean);
     const pts = [...new Set(group.map((r) => r.positionType).filter(Boolean))];
     const out = (t) => pts.some((p) => ruledOut[p]?.includes(t));
-    const cands = fits.filter((c) => !out(c.t.typeRef));
+    // A "For" note is exclusive both ways: the driver serves only the types it names,
+    // and a named type gets only its noted driver (5452's 24V CV parts differ only by profile).
+    // a noted driver with nothing to size it on (TBC) does not hold its types back
+    const sizable = (n) => { const t = model.inventory.find((x) => x.typeRef === n.typeRef); return !!(t && size(t)); };
+    const notedFor = (p) => noted.some((n) => n.positionTypes.includes(p) && sizable(n));
+    const byNote = (t) => { const n = noted.find((x) => x.typeRef === t);
+      return pts.every((p) => (n ? n.positionTypes.includes(p) : !notedFor(p))); };
+    const cands = fits.filter((c) => !out(c.t.typeRef) && byNote(c.t.typeRef));
     // A type whose note names every PositionType on the line is the designer's own
     // pick ("For A2, A6 type's") and comes first. Emergency stock is otherwise
     // always last. Then each mode's rules in turn, and the first rule that tells
@@ -457,7 +464,8 @@ export function planFromRequirements(model, zone, opts = {}) {
       unmatched.push({ key, qty, rows: group.map((r) => r.ref),
         positionTypes: [...new Set(group.map((r) => r.positionType).filter(Boolean))], noteIssue,
         fitTypes: fits.map((c) => c.t.typeRef),
-        reason: fits.length ? `Every driver that fits these is ruled out in the matrix (${fits.map((c) => c.t.typeRef).join(', ')})`
+        reason: fits.length && fits.every((c) => out(c.t.typeRef)) ? `Every driver that fits these is ruled out in the matrix (${fits.map((c) => c.t.typeRef).join(', ')})`
+          : fits.length ? `Driver "For" notes keep every driver that fits these for other types, or these types for a driver that does not fit (${fits.map((c) => c.t.typeRef).join(', ')})`
           : ch > 1 ? `No ElementType in the DesignDB can take these ${ch}-channel fittings (${ch} outputs on one driver)`
           : 'No ElementType in the DesignDB can take these' });
       continue;

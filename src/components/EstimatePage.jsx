@@ -580,10 +580,12 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     const linesOf = (pt) => items.filter(({ l }) => ptsOf(l).includes(pt));
     const noteFor = (t, pt) => noted.get(t)?.positionTypes.includes(pt);
+    // a "For" note is exclusive both ways (same rule as the engine's byNote)
+    const keptElse = (t, pt) => (noted.get(t) ? !noteFor(t, pt) : [...noted.values()].some((n) => n.positionTypes.includes(pt)) && !linesOf(pt).some(({ l }) => l.noteIssue));
     const isOut = (pt, t) => !!state.ruledOut[pt]?.includes(t);
     const cols = driverTypes.filter((t) => items.some(({ l }) => l.typeRef === t || l.fitTypes?.includes(t))
       || pts.some((pt) => noteFor(t, pt)));
-    const fitsPair = (pt, t) => { const ls = linesOf(pt); return ls.length > 0 && ls.every(({ l }) => l.fitTypes?.includes(t)); };
+    const fitsPair = (pt, t) => { const ls = linesOf(pt); return ls.length > 0 && !keptElse(t, pt) && ls.every(({ l }) => l.fitTypes?.includes(t)); };
     const cell = (pt, t) => {
       const ls = linesOf(pt);
       return {
@@ -594,6 +596,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
         only: isOnly(pt, t),
         forced: ls.some(({ k }) => state.forcedTypes[k] === t),
         note: noteFor(t, pt),
+        elsewhere: keptElse(t, pt),
         viaNote: ls.some(({ l }) => l.typeRef === t && l.viaNote),
       };
     };
@@ -647,7 +650,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
               <tbody>
                 {pts.map((pt) => (
                   <tr key={pt}>
-                    <th className="dm-pt">{pt}<small>{linesOf(pt).length} line{linesOf(pt).length === 1 ? '' : 's'}</small></th>
+                    <th className="dm-pt">{pt}<small>{linesOf(pt).length} line{linesOf(pt).length === 1 ? '' : 's'}{!fitsFor(pt).length && !linesOf(pt).some(({ l }) => l.typeRef) ? ' · no driver' : ''}</small></th>
                     {cols.map((t) => {
                       const c = cell(pt, t);
                       const use = c.used === c.ls.length ? 'all' : c.used ? 'some' : null;
@@ -656,6 +659,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                         c.forced ? 'forced by hand on a line' : c.viaNote ? 'picked by its Use With/For note' : use ? 'automatic pick' : null,
                         c.note ? `its note: "${noted.get(t).text}"` : null,
                         c.out ? 'ruled out: the engine will not pick it' : c.only ? 'only: the one driver the engine may pick'
+                          : c.elsewhere ? (noted.get(t) ? `its note keeps it for ${noted.get(t).positionTypes.join(', ')}` : `${pt} has its own driver by note`)
                           : c.fits ? 'allowed: fits these fittings' : 'does not fit these fittings',
                         c.fits ? (c.out ? 'click to allow it' : c.only || fitsFor(pt).length < 2 ? 'click to rule it out' : 'click to make it the only one') : null,
                       ].filter(Boolean).join(' · ');
