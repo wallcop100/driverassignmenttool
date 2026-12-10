@@ -9,6 +9,7 @@ const demo = () => Promise.all([
   import('./demo/form.csv?raw'),
   import('./demo/links.csv?raw'),
   import('./demo/assessment.csv?raw'),
+  import('./demo/types.csv?raw'),
 ]).then((m) => m.map((x) => x.default));
 import * as embed from './embed.js';
 import * as engine from './engine.js';
@@ -230,7 +231,7 @@ export async function estimateHubs(sessions, opts) {
 // The demo carries all three modes at once, because a real job does: most hubs
 // designed, HUB-B1 cabled but with no drivers, and HUB-J still at tender.
 export function loadDemo() {
-  return demo().then(([form, links, assessment]) => parseText(form, links, null, assessment));
+  return demo().then(([form, links, assessment, types]) => parseText(form, links, types, assessment));
 }
 
 export async function validate(assignments, addedDrivers, opts, from = model) {

@@ -1771,3 +1771,30 @@ test('a load check scales only the tried PositionType share of a cable', () => {
   assert.equal(engine.withTrialLoads(model, { B: { w: 9 } }).links[0], model.links[0]); // no design figure to scale from
   assert.equal(model.links[0].loadW, 18);
 });
+
+test('a driver note naming the fittings picks that driver, read loosely, and says so', () => {
+  const types = ctDali('ElementTypeRef,MaxPower(W),CurrentRange,NodeMaxForwardVoltage(fV),Channels,Details\n'
+    + 'ET-CCR-D-300-1CH-01,50,0.3,55,1,\nET-CCR-D-300-2CH-01,50,0.3,55,2,"For A2, A7 type\'s"\n'
+    + 'ET-CCR-D-350-1CH-01,50,0.35,55,1,For A20 types\nET-CCR-D-TBC-1CH-01,,,,1,For B1 types\n');
+  const m = engine.buildEstimate(ASSESS_HEAD + 'P1,Study,DALI,CG1,A2a,2,1,CC,,0.3,35,11.8\n'
+    + 'P1,Study,DALI,CG1,A20,1,1,CC,,0.3,35,11.8\n'
+    + 'P1,Study,DALI,CG1,A7,1,1,CC,,0.3,35,11.8\n'
+    + 'P1,Study,DALI,CG1,B1,1,1,CC,,0.3,35,11.8\n', types);
+  const byPt = (o = {}) => Object.fromEntries(engine.estimate(m, { margin: 0.05, ...o })[0].lines.map((l) => [l.positionTypes[0], l]));
+  const lines = byPt();
+  // "A2" is the A2a/A2b family, not A20; the note beats the single-output preference
+  assert.equal(lines.A2a.typeRef, 'ET-CCR-D-300-2CH-01');
+  assert.deepEqual(lines.A2a.viaNote, { typeRef: 'ET-CCR-D-300-2CH-01', col: 'Details', text: "For A2, A7 type's", positionTypes: ['A2a', 'A7'] });
+  assert.equal(lines.A7.typeRef, 'ET-CCR-D-300-2CH-01');
+  // a noted type that does not match is still taken, and flagged
+  assert.equal(lines.A20.typeRef, 'ET-CCR-D-350-1CH-01');
+  assert.ok(lines.A20.viaNote && lines.A20.mismatch);
+  // one with no ratings leaves the automatic pick, flagged
+  assert.equal(lines.B1.typeRef, 'ET-CCR-D-300-1CH-01');
+  assert.equal(lines.B1.viaNote, null);
+  assert.match(lines.B1.noteIssue, /ET-CCR-D-TBC-1CH-01 is named for these by its Details note/);
+  // a forced type wins over a note
+  const forced = byPt({ forced: { [`P1|${lines.A2a.key}`]: 'ET-CCR-D-300-1CH-01' } });
+  assert.equal(forced.A2a.typeRef, 'ET-CCR-D-300-1CH-01');
+  assert.equal(forced.A2a.viaNote, null);
+});

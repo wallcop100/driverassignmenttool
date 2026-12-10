@@ -26,6 +26,10 @@ const variationOrder = (r) => [r?.powerType === 'CV' ? 0 : r?.powerType === 'CC'
 
 // The count in one line of arithmetic: what one driver holds, then how many.
 export function workingText(l) {
+  const note = l.viaNote ? `Use With/For: ${l.viaNote.col} "${l.viaNote.text}"; ` : '';
+  return note + countText(l) + (l.noteIssue ? `; ${l.noteIssue}` : '');
+}
+function countText(l) {
   const w = l.working;
   if (!w) return l.forced ? `Forced ${l.typeRef}, sized on watts: ${n2(l.loadW)}W → ${l.count}` : '';
   const m = w.keep !== 1 ? `×${n2(w.keep)}` : '';
@@ -65,7 +69,7 @@ function variationRows(name, entries, approved) {
       const groups = l.groupQty ? l.groupQty.map(([g]) => g).filter(Boolean) : [];
       rows.push(['', groups.join(', '), (l.locations ?? []).join(', '), (l.positionTypes ?? []).join(', '), n2(l.qty), n2(l.loadW),
         unmatched ? '-' : `${l.typeRef}${l.name ? ` ${l.name}` : ''}`, unmatched ? '' : l.count, unmatched ? '' : l.perDriver,
-        unmatched ? '' : LIMITS[l.limit]?.label ?? l.limit, unmatched ? l.reason : workingText(l)]);
+        unmatched ? '' : LIMITS[l.limit]?.label ?? l.limit, unmatched ? [l.reason, l.noteIssue].filter(Boolean).join('; ') : workingText(l)]);
     }
   }
   rows.push([{ v: 'Total', s: B }, '', '', '', { v: total(entries, 'qty'), s: B }, { v: total(entries, 'loadW'), s: B },

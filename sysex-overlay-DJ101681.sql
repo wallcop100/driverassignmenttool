@@ -122,7 +122,8 @@ DECLARE @EntityTypeFilter AS varchar(max) = @Container_TypeRef;
    composed string for older hosts. */
 DECLARE @TypesCsv varchar(max);
 SELECT @TypesCsv = '"ElementTypeRef","ElementTypeName","MaxPower(W)","CurrentRange","OutputVoltage(V)",'
-+ '"NodeMaxPower(W)","NodeMaxForwardVoltage(fV)","NodeCurrent","ControlType","BallastCountPerUoM","Channels","Parameters","IsTBC","IsPropertiesTBC"'
++ '"NodeMaxPower(W)","NodeMaxForwardVoltage(fV)","NodeCurrent","ControlType","BallastCountPerUoM","Channels","Parameters","IsTBC","IsPropertiesTBC",'
++ '"Details","Description","InternalNotesText","ExternalNotesText","ExtRef"'
 + @NL + STRING_AGG(CONVERT(varchar(max),
     '"'+REPLACE(ISNULL(t.Ref,''),'"','""')+'",'
   + '"'+REPLACE(ISNULL(t.Name,''),'"','""')+'",'
@@ -141,11 +142,19 @@ SELECT @TypesCsv = '"ElementTypeRef","ElementTypeName","MaxPower(W)","CurrentRan
   + '"'+REPLACE(ISNULL(t.Parameters,''),'"','""')+'",'
   -- to be confirmed, as the workbook has it, so the space layout can hatch it
   + '"'+ISNULL(CONVERT(varchar(10),t.IsTBC),'')+'",'
-  + '"'+ISNULL(CONVERT(varchar(10),t.IsPropertiesTBC),'')+'"'
+  + '"'+ISNULL(CONVERT(varchar(10),t.IsPropertiesTBC),'')+'",'
+  -- free text a designer uses to say which PositionTypes a driver is for
+  -- ("For A2, A6 type's"); the tool reads it loosely. Line breaks flattened.
+  + '"'+REPLACE(REPLACE(REPLACE(ISNULL(CONVERT(varchar(max),t.Details),''),'"','""'),CHAR(13),' '),CHAR(10),' ')+'",'
+  + '"'+REPLACE(REPLACE(REPLACE(ISNULL(CONVERT(varchar(max),t.Description),''),'"','""'),CHAR(13),' '),CHAR(10),' ')+'",'
+  + '"'+REPLACE(REPLACE(REPLACE(ISNULL(CONVERT(varchar(max),t.InternalNotesText),''),'"','""'),CHAR(13),' '),CHAR(10),' ')+'",'
+  + '"'+REPLACE(REPLACE(REPLACE(ISNULL(CONVERT(varchar(max),t.ExternalNotesText),''),'"','""'),CHAR(13),' '),CHAR(10),' ')+'",'
+  + '"'+REPLACE(ISNULL(CONVERT(varchar(max),t.ExtRef),''),'"','""')+'"'
   ), @NL) WITHIN GROUP (ORDER BY t.Ref)
 FROM (SELECT Ref, Name, [MaxPower(W)], CurrentRange, [OutputVoltage(V)],
              [NodeMaxPower(W)], [NodeMaxForwardVoltage(fV)], NodeCurrent,
              ControlType, BallastCountPerUoM, Parameters, IsTBC, IsPropertiesTBC,
+             Details, Description, InternalNotesText, ExternalNotesText, ExtRef,
              CASE WHEN ISNULL(Parameters,'') LIKE '%<%'
                     THEN LEN(Parameters) - LEN(REPLACE(Parameters,'<',''))
                   -- no direction markers: every comma separated entry is a node

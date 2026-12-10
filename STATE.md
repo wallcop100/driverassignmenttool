@@ -1,6 +1,6 @@
 # driverassignmenttool — state
 
-Updated: 2026-11-17
+Updated: 2026-12-10
 
 <!-- Now / Next / Blocked are rewritten in place and never grow. Finish something, delete the
      line. Only Log appends. Format: /srv/projects/FORMAT.md -->
@@ -29,8 +29,11 @@ names and badge. `dat-autodeploy.timer` keeps Connected on Pages' build. The hos
 
 ## Blocked / needs Erik
 
+- Driver "Use With/For" notes (PR on `feat/driver-matrix`): redeploy DJ 101681 from `sysex-overlay-DJ101681.sql` so the embedded tool gets the note columns. Needs Erik's OK.
 
 ## Log
+
+- **2026-12-10 (driver Use With/For notes + matrix, branch `feat/driver-matrix`):** Project 5452 set 110380: drivers noted "For A1b type's" etc. were ignored. `useFor.js` reads the notes (Details, ExtRef, notes, Description, Name) loosely: a ref that is not a PositionType stands for its lettered family ("A2" is A2a/A2b/A2c, never A20 or A2E). Sizing ranks a noted type first and still takes it on a mismatch (flagged); one that cannot be sized gets `noteIssue`. The estimate shows a "Use For" chip and a red triangle. The Matrix button shows PositionType x driver across every hub, filled by the engine; a cell click is a bulk FORCE_TYPE (Erik: no new store). Not parsed: ranges ("A1-A3") and words. In overlay mode the page has one hub, so the matrix has one too. `npm test` 412 pass; Playwright screenshots on the demo.
 
 - **2026-11-17 (reports EECDB2, CBEK3X):** `REPORTS_PLAN.md`. LinkList gives one row per LinkRef × room × PositionType, and each row carries only its own destinations' load (`#LinkDataRaw` is keyed by LinkRefRowKey). Checked on 110084 X500427 and 109833 X500641. `parseLinks` now adds the rows together. Before, it kept the first row, which halved X500641. Rows that disagree no longer throw: the cable loads with `clash`, and `validate()` / the Block FAIL it as `LinkRows` (Erik: load and flag). `faults()` flags a blank ControlType. `npm test` 397 pass and the build is clean; no browser pass. XE8PNC is live via f32eb23 (#58) and DJ 101681 V1.15 rev 102; 9GYN2L is fixed by #53/#54. Neither is resolved yet.
 

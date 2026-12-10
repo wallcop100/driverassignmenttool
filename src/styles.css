@@ -1525,3 +1525,38 @@ body.drawer-open .ck-pip { bottom: calc(var(--drawer-h, 300px) + 8px); }
 .q-other input { max-width: 260px; }
 .q-left { font-size: 12px; color: #94a3b8; margin-top: 10px; }
 .q-none { background: #fffbeb; border: 1px solid #f3dfa0; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
+
+/* a driver picked because its own note names the fittings ("For A2 type's"): never mistaken for automatic */
+.est-usefor { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 600; line-height: 1;
+  padding: 2px 6px 2px 3px; border-radius: 4px; background: #fff3c4; color: #7a5300; border: 1px solid #e8c95a;
+  white-space: nowrap; vertical-align: middle; }
+.est-usefor .est-ico { font-size: 15px; }
+.est-usefor.bad { background: #fde2e1; color: #a12622; border-color: #e7a19e; }
+
+/* PositionType x driver matrix */
+.fd-dialog.dm-dialog { width: min(1200px, 100%); }
+.dm-scroll { overflow: auto; padding: 0 16px; }
+.dm-table { border-collapse: collapse; font-size: 12px; }
+.dm-table th, .dm-table td { border: 1px solid #e2e8f0; }
+.dm-corner { position: sticky; left: 0; top: 0; z-index: 3; background: #fff; vertical-align: bottom; padding: 4px 8px; }
+.dm-col { position: sticky; top: 0; z-index: 2; background: #f8fafc; vertical-align: bottom; padding: 0; }
+.dm-col button { border: 0; background: none; padding: 6px 4px; writing-mode: vertical-rl; transform: rotate(180deg);
+  font-family: ui-monospace, monospace; font-size: 11px; white-space: nowrap; }
+.dm-col button:hover:not(:disabled) { background: #e6f2fc; }
+.dm-col button:disabled { color: #94a3b8; }
+.dm-pt { position: sticky; left: 0; z-index: 1; background: #fff; padding: 2px 8px; white-space: nowrap; font-family: ui-monospace, monospace; }
+.dm-pt small { margin-left: 6px; color: #64748b; font-family: inherit; font-weight: 400; }
+.dm-cell { padding: 0; background: #f1f5f9; }
+.dm-cell button { width: 100%; min-width: 34px; height: 28px; border: 0; background: none; display: inline-flex;
+  align-items: center; justify-content: center; gap: 1px; color: #1e293b; font-size: 14px; }
+.dm-cell button:hover { outline: 2px solid #0969da; outline-offset: -2px; }
+.dm-cell.is-fit { background: #e9f7ef; color: #1a7f37; }
+.dm-cell.is-fit button { color: #1a7f37; }
+.dm-cell.is-some, .dm-cell.is-all { background: #cfe3fb; }
+.dm-cell.is-all button, .dm-cell.is-some button { color: #0550ae; }
+.dm-cell.is-bad { background: #fde2e1; }
+.dm-pin { font-size: 12px !important; color: #64748b; }
+.dm-note { font-size: 9px; font-weight: 700; padding: 1px 3px; border-radius: 3px; background: #fff3c4; color: #7a5300; border: 1px solid #e8c95a; line-height: 1; }
+.dm-legend { display: flex; flex-wrap: wrap; gap: 14px; padding: 10px 16px; font-size: 12px; color: #475569; align-items: center; }
+.dm-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; }
+.dm-swatch.is-bad { background: #fde2e1; border: 1px solid #e7a19e; }
