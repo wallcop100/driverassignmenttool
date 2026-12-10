@@ -1544,6 +1544,11 @@ body.drawer-open .ck-pip { bottom: calc(var(--drawer-h, 300px) + 8px); }
   font-family: ui-monospace, monospace; font-size: 11px; white-space: nowrap; }
 .dm-col button:hover:not(:disabled) { background: #e6f2fc; }
 .dm-col button:disabled { color: #94a3b8; }
+.dm-col button small { display: block; font-size: 10px; color: #64748b; font-family: inherit; }
+.dm-cell button:disabled { cursor: default; }
+.dm-cell button:disabled:hover { outline: 0; }
+.dm-cell.is-out, .dm-cell.is-fit.is-out { background: repeating-linear-gradient(45deg, #f1f5f9 0 4px, #e2e8f0 4px 8px); }
+.dm-cell.is-out button, .dm-cell.is-fit.is-out button { color: #94a3b8; }
 .dm-pt { position: sticky; left: 0; z-index: 1; background: #fff; padding: 2px 8px; white-space: nowrap; font-family: ui-monospace, monospace; }
 .dm-pt small { margin-left: 6px; color: #64748b; font-family: inherit; font-weight: 400; }
 .dm-cell { padding: 0; background: #f1f5f9; }

@@ -162,7 +162,7 @@ export default function App({ domain = driversDomain }) {
       // the person stays on the page they are on
       const here = s.view.zone == null || init.model.zones.includes(s.view.zone) ? s.view : init.view;
       dispatch({ type: 'INIT', ...init, view: here, presets: s.presets, typeSizes: s.typeSizes, tbc: s.tbc,
-        recipes: s.recipes, jboxes: s.jboxes, ownLine: s.ownLine, layouts: s.layouts });
+        recipes: s.recipes, jboxes: s.jboxes, ownLine: s.ownLine, ruledOut: s.ruledOut, layouts: s.layouts });
     });
     embed.sendReady();
     return off;
@@ -220,7 +220,7 @@ export default function App({ domain = driversDomain }) {
   useEffect(() => {
     saveSession(state);
     if (embedded && model) embed.send({ type: embed.topic('dirty'), changeCount: changeCount(state) });
-  }, [model, assignments, addedDrivers, state.deletedDrivers, state.fixNodeSyntax, state.prefs, state.presets, state.typeSizes, state.tbc, state.recipes, state.jboxes, state.forcedTypes, state.approvedHubs, state.rowFilter, state.ownLine, state.layouts, state.view]);
+  }, [model, assignments, addedDrivers, state.deletedDrivers, state.fixNodeSyntax, state.prefs, state.presets, state.typeSizes, state.tbc, state.recipes, state.jboxes, state.forcedTypes, state.approvedHubs, state.rowFilter, state.ownLine, state.ruledOut, state.layouts, state.view]);
 
   useEffect(() => {
     const onKey = (e) => {

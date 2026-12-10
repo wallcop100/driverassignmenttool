@@ -199,6 +199,7 @@ export function planFromRequirements(model, zone, opts = {}) {
     margin = 0.05,
     forced = {},          // `${zone}|${line key}` -> typeRef chosen by hand
     ownLine = [],         // PositionTypeRefs toggled against isOwnLine's default
+    ruledOut = {},        // PositionTypeRef -> driver typeRefs not to pick for it (the matrix); a forced type still wins
     // Per OUTPUT: the same rules, one level down. A driver may carry several
     // types or rooms so long as each sits on its own output. A rule already kept
     // separate per driver is implied here. ControlGroups are always apart per
@@ -405,13 +406,15 @@ export function planFromRequirements(model, zone, opts = {}) {
       // just because it has one output.
       return cand;
     };
-    const cands = sizingCandidates(model.inventory, units, allowLocal).map(size).filter(Boolean);
+    const fits = sizingCandidates(model.inventory, units, allowLocal).map(size).filter(Boolean);
+    const pts = [...new Set(group.map((r) => r.positionType).filter(Boolean))];
+    const out = (t) => pts.some((p) => ruledOut[p]?.includes(t));
+    const cands = fits.filter((c) => !out(c.t.typeRef));
     // A type whose note names every PositionType on the line is the designer's own
     // pick ("For A2, A6 type's") and comes first. Emergency stock is otherwise
     // always last. Then each mode's rules in turn, and the first rule that tells
     // two apart is also why the loser lost.
-    const pts = [...new Set(group.map((r) => r.positionType).filter(Boolean))];
-    const named = pts.length ? noted.filter((n) => pts.every((p) => n.positionTypes.includes(p))) : [];
+    const named = pts.length ? noted.filter((n) => !out(n.typeRef) && pts.every((p) => n.positionTypes.includes(p))) : [];
     const isNamed = (c) => named.some((n) => n.typeRef === c?.t.typeRef);
     const rules = [[(c) => (isNamed(c) ? 0 : 1), 'its driver note names another type'],
       RANK.em, ...PICK_BY[pickBy] ?? PICK_BY.single];
@@ -451,7 +454,9 @@ export function planFromRequirements(model, zone, opts = {}) {
     if (!best) {
       unmatched.push({ key, qty, rows: group.map((r) => r.ref),
         positionTypes: [...new Set(group.map((r) => r.positionType).filter(Boolean))], noteIssue,
-        reason: ch > 1 ? `No ElementType in the DesignDB can take these ${ch}-channel fittings (${ch} outputs on one driver)`
+        fitTypes: fits.map((c) => c.t.typeRef),
+        reason: fits.length ? `Every driver that fits these is ruled out in the matrix (${fits.map((c) => c.t.typeRef).join(', ')})`
+          : ch > 1 ? `No ElementType in the DesignDB can take these ${ch}-channel fittings (${ch} outputs on one driver)`
           : 'No ElementType in the DesignDB can take these' });
       continue;
     }
@@ -472,7 +477,7 @@ export function planFromRequirements(model, zone, opts = {}) {
         count: c.count, outputs: c.t.nodes.length, spareW: Math.round(c.waste), spareOutputs: c.spareOutputs, em: !!c.em,
         taken: c === best, auto: c === auto, mismatch: c.mismatch ?? null, noted: isNamed(c),
         lostOn: c === auto || !cands.includes(c) ? null : lostOn(c) })),
-      fitTypes: cands.map((c) => c.t.typeRef),
+      fitTypes: fits.map((c) => c.t.typeRef),   // ruled-out ones too: the matrix still shows they fit
       forced: want, forcedIssue, mismatch: best.mismatch ?? null, pieceIssue,
       // taken because a driver note names these fittings ("Use With/For"); a forced type wins over it
       viaNote: want && !forcedIssue ? null : named.find((n) => n.typeRef === best.t.typeRef) ?? null,

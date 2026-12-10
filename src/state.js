@@ -64,6 +64,7 @@ export const initialState = {
   approvedHubs: {},     // hub label -> its estimate when ticked for the Elements patch (standalone)
   rowFilter: {},        // requirement field -> values left out of the estimate (engine ROW_FILTERS)
   ownLine: [],          // PositionTypeRefs toggled against the estimate's own-line default (engine isOwnLine)
+  ruledOut: {},         // PositionTypeRef -> driver typeRefs the estimate may not pick for it (the matrix)
   demo: false,          // demo dataset loaded → show the tutorial
   deletedDrivers: [],   // refs of DesignDB drivers to mark IsDeleted in the patch
   fixNodeSyntax: false, // sweep banned ':' nodes out of LinksMap in the patch
@@ -174,7 +175,7 @@ export const presetPinned = (state, typeRef) => !!state.presets[typeRef]
 // what an undo step restores: the cables, the drivers, and the estimate's driver-type choices (report TRF856)
 const snapOf = (s) => ({
   assignments: s.assignments, addedDrivers: s.addedDrivers, deletedDrivers: s.deletedDrivers,
-  forcedTypes: s.forcedTypes, ownLine: s.ownLine,
+  forcedTypes: s.forcedTypes, ownLine: s.ownLine, ruledOut: s.ruledOut,
 });
 
 // every mutation pushes the prior state onto undo and drops the redo stack
@@ -205,6 +206,7 @@ export function reducer(state, action) {
         recipes: action.recipes ?? {},
         jboxes: action.jboxes ?? {},
         ownLine: action.ownLine ?? [],
+        ruledOut: action.ruledOut ?? {},
         layouts: action.layouts ?? {},
         // an estimate has no cables to assign, so it never lands on a zone
         view: action.view ?? (action.model.mode === 'estimate'
@@ -459,6 +461,7 @@ export function reducer(state, action) {
         rowFilter: action.saved.rowFilter ?? {},
         // the set's, like the type extras above - the hub's own copy is only a fallback
         ownLine: action.ownLine ?? action.saved.ownLine ?? [],
+        ruledOut: action.ruledOut ?? action.saved.ruledOut ?? {},
         layouts: action.saved.layouts ?? {},
         context: state.context, // host context outlives a resume
         // action.view pins where to land. Embedded that is the hub the host
@@ -547,6 +550,17 @@ export function reducer(state, action) {
         if (action.on ?? !(z in approvedHubs)) approvedHubs[z] = sig; else delete approvedHubs[z];
       }
       return { ...state, approvedHubs };
+    }
+    // `pairs`: [PositionType, typeRef] to rule out (on) or back in; none clears them all
+    case 'RULE_OUT': {
+      if (!action.pairs) return withUndo(state, { ruledOut: {} });
+      const ruledOut = { ...state.ruledOut };
+      for (const [pt, t] of action.pairs) {
+        const left = (ruledOut[pt] ?? []).filter((x) => x !== t);
+        ruledOut[pt] = action.on ? [...left, t] : left;
+        if (!ruledOut[pt].length) delete ruledOut[pt];
+      }
+      return withUndo(state, { ruledOut });
     }
     case 'OWN_LINE': {
       const ownLine = state.ownLine.filter((t) => t !== action.positionType);

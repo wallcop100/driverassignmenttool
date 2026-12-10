@@ -1798,3 +1798,22 @@ test('a driver note naming the fittings picks that driver, read loosely, and say
   assert.equal(forced.A2a.typeRef, 'ET-CCR-D-300-1CH-01');
   assert.equal(forced.A2a.viaNote, null);
 });
+
+test('the matrix rules drivers out per PositionType and the engine picks among the rest', () => {
+  const types = ctDali('ElementTypeRef,MaxPower(W),CurrentRange,NodeMaxForwardVoltage(fV),Channels\n'
+    + 'ET-CCR-D-300-1CH-01,50,0.3,55,1\nET-CCR-D-300-2CH-01,50,0.3,55,2\n');
+  const m = engine.buildEstimate(ASSESS_HEAD + 'P1,Study,DALI,CG1,A2a,2,1,CC,,0.3,35,11.8\n'
+    + 'P1,Study,DALI,CG1,B1,1,1,CC,,0.3,35,11.8\n', types);
+  const byPt = (o = {}) => Object.fromEntries(engine.estimate(m, { margin: 0.05, ...o })[0].lines.map((l) => [l.positionTypes[0], l]));
+  assert.equal(byPt().A2a.typeRef, 'ET-CCR-D-300-1CH-01');
+  const out = byPt({ ruledOut: { A2a: ['ET-CCR-D-300-1CH-01'] } });
+  assert.equal(out.A2a.typeRef, 'ET-CCR-D-300-2CH-01');       // the other allowed one
+  assert.equal(out.B1.typeRef, 'ET-CCR-D-300-1CH-01');        // only that PositionType
+  assert.ok(out.A2a.fitTypes.includes('ET-CCR-D-300-1CH-01'));  // still shown as fitting
+  // all ruled out: nothing picked, and it says why
+  const none = engine.estimate(m, { margin: 0.05, ruledOut: { A2a: ['ET-CCR-D-300-1CH-01', 'ET-CCR-D-300-2CH-01'] } })[0];
+  assert.match(none.unmatched.find((u) => u.positionTypes[0] === 'A2a').reason, /ruled out in the matrix/);
+  // a forced type still wins
+  const k = byPt().A2a.key;
+  assert.equal(byPt({ ruledOut: { A2a: ['ET-CCR-D-300-1CH-01'] }, forced: { [`P1|${k}`]: 'ET-CCR-D-300-1CH-01' } }).A2a.typeRef, 'ET-CCR-D-300-1CH-01');
+});
