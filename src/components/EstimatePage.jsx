@@ -1077,14 +1077,14 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
   };
 
   // every hub, whatever the Filter shows: approval is per hub, so the book is too
-  const exportXlsx = async () => {
+  const exportXlsx = async (byHub = false) => {
     const all = await api.estimate({ ...opts, rowFilter: null }, null);
     const signed = new Set(all.filter((z) => state.approvedHubs[z.zone] === hubSig(z)).map((z) => z.zone));
     const { estimateWorkbook } = await import('../estimateXlsx.js');
     const bytes = await estimateWorkbook({ assessment: api.rawAssessment(), zones: all,
-      requirements: state.model.requirements, approved: signed, options: opts });
+      requirements: state.model.requirements, approved: signed, options: opts, byHub });
     const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '');
-    api.saveXlsx(bytes, `DriverAssessment-${stamp}.xlsx`);
+    api.saveXlsx(bytes, `DriverAssessment-${byHub ? 'ByHub-' : ''}${stamp}.xlsx`);
   };
 
   return (
@@ -1368,7 +1368,12 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
               {!isEmbedded() && (
                 <button type="button" className="hub-mi" onClick={() => { exportXlsx().catch((e) => setError(e.message)); setBar(null); }}
                   title="Every hub: the assessment as given, then a sheet per variation with the working. Approved hubs are green.">
-                  <span className="material-icons">table_view</span><span className="grow">Export XLSX</span></button>
+                  <span className="material-icons">table_view</span><span className="grow">Export XLSX by driver type</span></button>
+              )}
+              {!isEmbedded() && (
+                <button type="button" className="hub-mi" onClick={() => { exportXlsx(true).catch((e) => setError(e.message)); setBar(null); }}
+                  title="Every hub: the assessment as given, then a sheet per hub with its variations and the working. Approved hubs are green.">
+                  <span className="material-icons">table_view</span><span className="grow">Export XLSX by hub</span></button>
               )}
               <button type="button" className="hub-mi" onClick={() => { setPatchOpen(true); setBar(null); }}
                 title="An ExcelScript that appends these drivers to the Elements sheet">
