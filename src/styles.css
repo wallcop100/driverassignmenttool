@@ -1560,6 +1560,9 @@ body.drawer-open .ck-pip { bottom: calc(var(--drawer-h, 300px) + 8px); }
 .dm-cell.is-some, .dm-cell.is-all { background: #cfe3fb; }
 .dm-cell.is-all button, .dm-cell.is-some button { color: #0550ae; }
 .dm-cell.is-bad { background: #fde2e1; }
+.dm-cell.is-fit.is-else:not(.is-out) { background: #f8fafc; }
+.dm-cell.is-fit.is-else:not(.is-out) button { color: #94a3b8; }
+.dm-swatch.is-else { background: #f8fafc; border: 1px solid #cbd5e1; }
 .dm-pin { font-size: 12px !important; color: #64748b; }
 .dm-note { font-size: 9px; font-weight: 700; padding: 1px 3px; border-radius: 3px; background: #fff3c4; color: #7a5300; border: 1px solid #e8c95a; line-height: 1; }
 .dm-only { font-size: 9px; font-weight: 700; padding: 1px 3px; border-radius: 3px; background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; line-height: 1; }

@@ -580,6 +580,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     const linesOf = (pt) => items.filter(({ l }) => ptsOf(l).includes(pt));
     const noteFor = (t, pt) => noted.get(t)?.positionTypes.includes(pt);
+    const keptElse = (t, pt) => !!noted.get(t) && !noteFor(t, pt);
     const isOut = (pt, t) => !!state.ruledOut[pt]?.includes(t);
     const cols = driverTypes.filter((t) => items.some(({ l }) => l.typeRef === t || l.fitTypes?.includes(t))
       || pts.some((pt) => noteFor(t, pt)));
@@ -594,6 +595,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
         only: isOnly(pt, t),
         forced: ls.some(({ k }) => state.forcedTypes[k] === t),
         note: noteFor(t, pt),
+        elsewhere: keptElse(t, pt),
         viaNote: ls.some(({ l }) => l.typeRef === t && l.viaNote),
       };
     };
@@ -647,7 +649,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
               <tbody>
                 {pts.map((pt) => (
                   <tr key={pt}>
-                    <th className="dm-pt">{pt}<small>{linesOf(pt).length} line{linesOf(pt).length === 1 ? '' : 's'}</small></th>
+                    <th className="dm-pt">{pt}<small>{linesOf(pt).length} line{linesOf(pt).length === 1 ? '' : 's'}{!fitsFor(pt).length && !linesOf(pt).some(({ l }) => l.typeRef || l.fitTypes?.length) ? ' · no driver fits' : ''}</small></th>
                     {cols.map((t) => {
                       const c = cell(pt, t);
                       const use = c.used === c.ls.length ? 'all' : c.used ? 'some' : null;
@@ -656,11 +658,12 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                         c.forced ? 'forced by hand on a line' : c.viaNote ? 'picked by its Use With/For note' : use ? 'automatic pick' : null,
                         c.note ? `its note: "${noted.get(t).text}"` : null,
                         c.out ? 'ruled out: the engine will not pick it' : c.only ? 'only: the one driver the engine may pick'
+                          : c.fits && c.elsewhere ? `kept for ${noted.get(t).positionTypes.join(', ')} by its note: used only if nothing else fits`
                           : c.fits ? 'allowed: fits these fittings' : 'does not fit these fittings',
                         c.fits ? (c.out ? 'click to allow it' : c.only || fitsFor(pt).length < 2 ? 'click to rule it out' : 'click to make it the only one') : null,
                       ].filter(Boolean).join(' · ');
                       return (
-                        <td key={t} className={`dm-cell${use ? ` is-${use}` : ''}${c.fits ? ' is-fit' : ''}${c.out ? ' is-out' : ''}${c.only ? ' is-only' : ''}${c.note ? ' is-note' : ''}${c.note && !c.fits ? ' is-bad' : ''}`}>
+                        <td key={t} className={`dm-cell${use ? ` is-${use}` : ''}${c.fits ? ' is-fit' : ''}${c.out ? ' is-out' : ''}${c.only ? ' is-only' : ''}${c.note ? ' is-note' : ''}${c.elsewhere ? ' is-else' : ''}${c.note && !c.fits ? ' is-bad' : ''}`}>
                           <button type="button" title={why} aria-label={`${pt} · ${t}: ${why}`} 
                             disabled={!c.fits} onClick={() => cycle(pt, t)}>
                             {use === 'all' ? '●' : use === 'some' ? '◐' : c.out ? '✕' : c.fits ? '○' : ''}
@@ -677,7 +680,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
             </table>
           </div>
           <div className="dm-legend">
-            <span>● used</span><span>◐ on some lines</span><span>○ allowed, not picked</span><span><span className="dm-only">only</span> the only one allowed</span><span>✕ ruled out</span>
+            <span>● used</span><span>◐ on some lines</span><span>○ allowed, not picked</span><span><span className="dm-swatch is-else" /> kept for other types by its note</span><span><span className="dm-only">only</span> the only one allowed</span><span>✕ ruled out</span>
             <span><span className="material-icons dm-pin">push_pin</span> forced by hand on a line (wins over the matrix)</span>
             <span><span className="dm-note">For</span> named in the driver's own notes (Use With/For)</span>
             <span><span className="dm-swatch is-bad" /> named but does not match</span>
@@ -830,6 +833,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
           <div className="est-tr-sub">Rated {w.maxPowerW} W{w.maxFvV ? ` · ${w.maxFvV} V` : ''} − {spare} · {how}</div>
           {l.forcedIssue && <div className="est-tr-sub est-tr-warn">Forced type not used: {l.forcedIssue}</div>}
           {l.noteIssue && <div className="est-tr-sub est-tr-warn">Driver note not used: {l.noteIssue}</div>}
+          {l.noteClash && <div className="est-tr-sub est-tr-warn">{l.typeRef} is noted "{l.noteClash.text}", not {l.noteClash.types}: check which driver {l.noteClash.types} should have.</div>}
           {l.emIssue && <div className="est-tr-sub est-tr-warn">Emergency driver on {l.emIssue}, which is not an E/Em type: check it is meant to be emergency.</div>}
           {others.length > 0 && (
             <details className="est-tr-alt">
@@ -997,6 +1001,11 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
         {l.emIssue && (
           <Tooltip content={[['Emergency driver on an ordinary type', ''], `${l.emIssue} is not an E/Em type but got ${l.typeRef}. Check it is meant to be emergency, or force another type (⋮).`]}>
             <Icon name="report_problem" cls="est-forced bad" label="Emergency driver on an ordinary type" />
+          </Tooltip>
+        )}
+        {l.noteClash && (
+          <Tooltip content={[['Driver kept for other types', ''], `${l.typeRef} is noted "${l.noteClash.text}", not ${l.noteClash.types}. Check which driver ${l.noteClash.types} should have, or force one (⋮).`]}>
+            <Icon name="report_problem" cls="est-forced bad" label="Driver kept for other types" />
           </Tooltip>
         )}
         {l.noteIssue && (

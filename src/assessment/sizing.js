@@ -416,9 +416,17 @@ export function planFromRequirements(model, zone, opts = {}) {
     // two apart is also why the loser lost.
     const named = pts.length ? noted.filter((n) => !out(n.typeRef) && pts.every((p) => n.positionTypes.includes(p))) : [];
     const isNamed = (c) => named.some((n) => n.typeRef === c?.t.typeRef);
+    // A note reserves the driver: the twelve 24V CV parts differ only by LightShape
+    // profile, so "For C1" on one means it is C1's and not D9's. Order: names them all,
+    // names some, has no note, names only other types (used only when nothing else fits).
+    const noteRank = (c) => {
+      const n = noted.find((x) => x.typeRef === c.t.typeRef);
+      const k = n ? pts.filter((p) => n.positionTypes.includes(p)).length : -1;
+      return k < 0 ? 2 : k && k === pts.length ? 0 : k ? 1 : 3;
+    };
     // An emergency PositionType (suffix E/Em) is exactly what the EM stock is for, so there it comes first.
     const emLine = pts.length > 0 && pts.every((p) => /Em?$/.test(p));
-    const rules = [[(c) => (isNamed(c) ? 0 : 1), 'its driver note names another type'],
+    const rules = [[noteRank, 'its driver note names other types'],
       emLine ? [(c) => 1 - c.em, 'not emergency stock'] : RANK.em, ...PICK_BY[pickBy] ?? PICK_BY.single];
     const better = (a, b) => rules.reduce((d, [f]) => d || f(a) - f(b), 0);
     cands.sort(better);
@@ -485,6 +493,12 @@ export function planFromRequirements(model, zone, opts = {}) {
       viaNote: want && !forcedIssue ? null : named.find((n) => n.typeRef === best.t.typeRef) ?? null,
       noteIssue,
       // an EM driver on a fitting that is not an E/Em type, because nothing else fit or a note named it; a forced one is deliberate
+      // a driver whose note names other types, on the PositionTypes it does not name
+      noteClash: want && !forcedIssue ? null : (() => {
+        const n = noted.find((x) => x.typeRef === best.t.typeRef);
+        const miss = n ? pts.filter((p) => !n.positionTypes.includes(p)) : [];
+        return miss.length ? { types: miss.join(', '), text: n.text } : null;
+      })(),
       emIssue: best.em && !(want && !forcedIssue) ? pts.filter((p) => !/Em?$/.test(p)).join(', ') || null : null,
       loadW: totalW,
       controlGroup: group[0].controlGroup,
