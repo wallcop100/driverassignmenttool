@@ -49,14 +49,14 @@ function countText(l) {
 }
 
 const HEAD = ['Hub', 'Control groups', 'Locations', 'Position types', 'Qty', 'Load (W)', 'Driver', 'Drivers', 'Per driver', 'Limited by', 'Working'];
-const WIDTHS = [18, 26, 26, 18, 9, 11, 28, 10, 10, 14, 52];
+const WIDTHS = [18, 26, 26, 18, 9, 11, 28, 10, 12, 14, 52];
 const B = 1; const G = 2; const BG = 3; // bold, green, bold green
 
 const hubLabel = (z) => (z.hubRef && z.hubRef !== z.zone ? `${z.zone} (${z.hubRef})` : z.zone);
 
 // One sheet's rows: each cell is a value or { v, s } with a style index.
 // By driver type the sheet is one variation, grouped by hub; byHub flips it: one hub, grouped by variation.
-function pivotRows(name, entries, approved, byHub = false) {
+function pivotRows(name, entries, approved, byHub = false, placed = null) {
   const signed = byHub && approved.has(entries[0]?.z.zone);
   const rows = [[{ v: name, s: signed ? BG : B }]];
   const groups = new Map();
@@ -95,7 +95,25 @@ function pivotRows(name, entries, approved, byHub = false) {
     t[approved.has(z.zone) ? 0 : 1] += l.count;
     by.set(k, t);
   }
-  if (by.size) {
+  // one hub against what its DesignDB already places there: the estimate, then add (+) or remove (-)
+  if (byHub && placed) {
+    const have = placed[entries[0].z.zone] ?? {};
+    const want = new Map();
+    for (const { l } of drivers) {
+      const w = want.get(l.typeRef) ?? { label: `${l.typeRef}${l.name ? ` ${l.name}` : ''}`, n: 0 };
+      w.n += l.count;
+      want.set(l.typeRef, w);
+    }
+    for (const [t, { label }] of Object.entries(have)) if (!want.has(t)) want.set(t, { label, n: 0 });
+    if (want.size) {
+      rows.push([], [{ v: 'Drivers by type', s: B }, '', '', '', '', '', { v: 'Driver', s: B }, { v: 'Estimate', s: B },
+        { v: 'In DesignDB', s: B }, { v: 'Add / remove', s: B }]);
+      for (const [t, { label, n }] of [...want].sort(([a], [b]) => a.localeCompare(b))) {
+        const d = n - (have[t]?.n ?? 0);
+        rows.push(['', '', '', '', '', '', label, n, have[t]?.n ?? 0, d > 0 ? `Add ${d}` : d < 0 ? `Remove ${-d}` : 'None']);
+      }
+    }
+  } else if (by.size) {
     rows.push([], [{ v: 'Drivers by type', s: B }, '', '', '', '', '', { v: 'Driver', s: B }, { v: 'Approved', s: B },
       { v: 'Not yet', s: B }, { v: 'Total', s: B }]);
     for (const [k, [a, b]] of [...by].sort()) rows.push(['', '', '', '', '', '', k, a, b, a + b]);
@@ -189,8 +207,9 @@ function assumptionRows(o = {}) {
 
 // The sheets as data: [{ name, rows, head, widths, filter }]. Exported for the tests.
 // zones: api.estimate() for every hub; requirements: model.requirements; approved: Set of hub labels;
-// options: the estimate's settings, for the Assumptions sheet; byHub: a sheet per hub instead of per variation.
-export function estimateSheets({ assessment, zones, requirements, approved = new Set(), options = {}, byHub = false }) {
+// options: the estimate's settings, for the Assumptions sheet; byHub: a sheet per hub instead of per variation;
+// placed: { [hub]: { [typeRef]: { label, n } } } drivers the DesignDB already has, or null when it was not loaded.
+export function estimateSheets({ assessment, zones, requirements, approved = new Set(), options = {}, byHub = false, placed = null }) {
   const byRef = new Map((requirements ?? []).map((r) => [r.ref, r]));
   const groups = new Map();
   for (const z of zones) {
@@ -213,7 +232,7 @@ export function estimateSheets({ assessment, zones, requirements, approved = new
   const names = sheetNames(['Assessment', ...pages.map(([n]) => n), 'Assumptions']);
   return [
     { name: names[0], rows: raw, head: 1, widths: (raw[0] ?? []).map(() => 14), filter: raw[0] ? `A1:${col(raw[0].length - 1)}1` : null },
-    ...pages.map(([n, entries], i) => ({ name: names[i + 1], ...pivotRows(n, entries, approved, byHub) })),
+    ...pages.map(([n, entries], i) => ({ name: names[i + 1], ...pivotRows(n, entries, approved, byHub, placed) })),
     { name: names[names.length - 1], ...assumptionRows(options) },
   ];
 }

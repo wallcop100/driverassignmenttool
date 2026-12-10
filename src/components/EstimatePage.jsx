@@ -1081,8 +1081,19 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     const all = await api.estimate({ ...opts, rowFilter: null }, null);
     const signed = new Set(all.filter((z) => state.approvedHubs[z.zone] === hubSig(z)).map((z) => z.zone));
     const { estimateWorkbook } = await import('../estimateXlsx.js');
-    const bytes = await estimateWorkbook({ assessment: api.rawAssessment(), zones: all,
-      requirements: state.model.requirements, approved: signed, options: opts, byHub });
+    // drivers the DesignDB already places in each hub; none loaded (CSV only) means no add/remove column
+    const lib = api.typeInfo();
+    const placed = Object.fromEntries(all.map((z) => {
+      const have = {};
+      for (const e of Object.values(api.hubRows(z.zone).elements)) {
+        if (!lib[e.typeRef]) continue;
+        const h = have[e.typeRef] ??= { label: `${e.typeRef}${lib[e.typeRef].name ? ` ${lib[e.typeRef].name}` : ''}`, n: 0 };
+        h.n += e.quantity;
+      }
+      return [z.zone, have];
+    }));
+    const bytes = await estimateWorkbook({ assessment: api.rawAssessment(), zones: all, requirements: state.model.requirements,
+      approved: signed, options: opts, byHub, placed: Object.values(placed).some((h) => Object.keys(h).length) ? placed : null });
     const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '');
     api.saveXlsx(bytes, `DriverAssessment-${byHub ? 'ByHub-' : ''}${stamp}.xlsx`);
   };

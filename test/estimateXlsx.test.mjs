@@ -58,6 +58,20 @@ test('by hub: a sheet per hub, the same drivers, the approved hub green', async 
   for (const n of hubs) assert.equal(styled.Sheets[n].A1.s?.fgColor?.rgb ?? null, n.startsWith(hub) ? 'C6EFCE' : null, n);
 });
 
+test('by hub: the synopsis says what to add or remove against the DesignDB', async () => {
+  const model = buildEstimate(csv, types);
+  const zones = estimate(model, {});
+  const z = zones.find((x) => x.lines.length);
+  const t = z.lines[0].typeRef;
+  const want = z.lines.filter((l) => l.typeRef === t).reduce((a, l) => a + l.count, 0);
+  const placed = { [z.zone]: { [t]: { label: t, n: want + 2 }, 'ET-OLD-01': { label: 'ET-OLD-01 Gone', n: 1 } } };
+  const wb = XLSX.read(await estimateWorkbook({ assessment: csv, zones, requirements: model.requirements, byHub: true, placed }));
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames.find((n) => n.startsWith(z.zone))], { header: 1 });
+  assert.deepEqual(rows.find((r) => r[0] === 'Drivers by type').slice(7), ['Estimate', 'In DesignDB', 'Add / remove']);
+  assert.deepEqual(rows.findLast((r) => String(r[6]).startsWith(t)).slice(7), [want, want + 2, 'Remove 2']);
+  assert.deepEqual(rows.find((r) => r[6] === 'ET-OLD-01 Gone').slice(7), [0, 1, 'Remove 1']);
+});
+
 test('the working is one line of arithmetic', () => {
   const l = { limit: 'fV', qty: 7, perDriver: 2, count: 4,
     working: { keep: 0.9, slots: 1, maxFvV: 55, fvPer: 20, perNodeFv: 2 } };
