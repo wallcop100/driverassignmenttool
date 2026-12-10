@@ -551,13 +551,14 @@ export function reducer(state, action) {
       }
       return { ...state, approvedHubs };
     }
-    // `pairs`: [PositionType, typeRef] to rule out (on) or back in; none clears them all
+    // `pairs`: [PositionType, typeRef, on?] to rule out (on) or back in; a pair's own
+    // `on` beats the action's, so one undoable step can do both; none clears them all
     case 'RULE_OUT': {
       if (!action.pairs) return withUndo(state, { ruledOut: {} });
       const ruledOut = { ...state.ruledOut };
-      for (const [pt, t] of action.pairs) {
+      for (const [pt, t, on = action.on] of action.pairs) {
         const left = (ruledOut[pt] ?? []).filter((x) => x !== t);
-        ruledOut[pt] = action.on ? [...left, t] : left;
+        ruledOut[pt] = on ? [...left, t] : left;
         if (!ruledOut[pt].length) delete ruledOut[pt];
       }
       return withUndo(state, { ruledOut });

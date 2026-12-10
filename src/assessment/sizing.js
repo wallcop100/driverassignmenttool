@@ -484,6 +484,8 @@ export function planFromRequirements(model, zone, opts = {}) {
       // taken because a driver note names these fittings ("Use With/For"); a forced type wins over it
       viaNote: want && !forcedIssue ? null : named.find((n) => n.typeRef === best.t.typeRef) ?? null,
       noteIssue,
+      // an EM driver on a fitting that is not an E/Em type, because nothing else fit or a note named it; a forced one is deliberate
+      emIssue: best.em && !(want && !forcedIssue) ? pts.filter((p) => !/Em?$/.test(p)).join(', ') || null : null,
       loadW: totalW,
       controlGroup: group[0].controlGroup,
       // fittings per ControlGroup, in order, so a patch can name each driver

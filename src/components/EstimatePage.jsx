@@ -571,6 +571,8 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
   // that pair over every line the PositionType is on. A cell says which drivers are
   // allowed, not which one: click one that fits to rule it out (or back in), and the
   // engine picks among the rest, so a single- and a dual-output part can both stay in.
+  // Called as a function, not <DriverMatrix />: a component made in render remounts
+  // on every change and the scroll jumps back to the top.
   const DriverMatrix = () => {
     const scope = jobZones ?? zones;
     const items = forceable(scope);
@@ -581,19 +583,32 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     const isOut = (pt, t) => !!state.ruledOut[pt]?.includes(t);
     const cols = driverTypes.filter((t) => items.some(({ l }) => l.typeRef === t || l.fitTypes?.includes(t))
       || pts.some((pt) => noteFor(t, pt)));
+    const fitsPair = (pt, t) => { const ls = linesOf(pt); return ls.length > 0 && ls.every(({ l }) => l.fitTypes?.includes(t)); };
     const cell = (pt, t) => {
       const ls = linesOf(pt);
       return {
         ls,
         used: ls.filter(({ l }) => l.typeRef === t).length,
-        fits: ls.length > 0 && ls.every(({ l }) => l.fitTypes?.includes(t)),
+        fits: fitsPair(pt, t),
         out: isOut(pt, t),
+        only: isOnly(pt, t),
         forced: ls.some(({ k }) => state.forcedTypes[k] === t),
         note: noteFor(t, pt),
         viaNote: ls.some(({ l }) => l.typeRef === t && l.viaNote),
       };
     };
     const rule = (pairs, on) => dispatch({ type: 'RULE_OUT', pairs, on });
+    // "only" is every other fitting driver ruled out for the PositionType.
+    // shortcut: a driver type added later starts allowed, so "only" is not sticky; store it if that bites.
+    const fitsFor = (pt) => cols.filter((t) => fitsPair(pt, t));
+    const isOnly = (pt, t) => !isOut(pt, t) && fitsFor(pt).length > 1 && fitsFor(pt).every((x) => x === t || isOut(pt, x));
+    // allowed -> only -> ruled out -> allowed; a PositionType with one fitting driver skips "only"
+    const cycle = (pt, t) => {
+      const others = fitsFor(pt).filter((x) => x !== t);
+      if (isOut(pt, t)) rule([[pt, t]], false);
+      else if (isOnly(pt, t) || !others.length) rule([[pt, t, true], ...others.map((x) => [pt, x, false])]);
+      else rule([[pt, t, false], ...others.map((x) => [pt, x, true])]);
+    };
     const anyOut = Object.keys(state.ruledOut).length > 0;
     const close = () => setMatrixOpen(false);
     const facts = (t) => {
@@ -605,7 +620,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
         <div className="fd-dialog dm-dialog" role="dialog" aria-label="PositionType × driver matrix">
           <div className="fd-head">
             <b>PositionType × driver</b>
-            <small className="text-secondary">{`${scope.length} hub${scope.length === 1 ? '' : 's'}`} · the engine picks among the drivers left in; click one that fits to rule it out or back in</small>
+            <small className="text-secondary">{`${scope.length} hub${scope.length === 1 ? '' : 's'}`} · the engine picks among the drivers left in; click one that fits to cycle allowed, only, ruled out</small>
             {anyOut && <button className="btn btn-sm btn-link p-0 ms-auto" onClick={() => rule(null)}>Allow all</button>}
             <button className={`btn btn-sm btn-link p-0${anyOut ? '' : ' ms-auto'}`} onClick={close}>close</button>
           </div>
@@ -640,15 +655,17 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                         use === 'all' ? 'Used on every line' : use ? `Used on ${c.used} of ${c.ls.length} lines` : null,
                         c.forced ? 'forced by hand on a line' : c.viaNote ? 'picked by its Use With/For note' : use ? 'automatic pick' : null,
                         c.note ? `its note: "${noted.get(t).text}"` : null,
-                        c.out ? 'ruled out: the engine will not pick it' : c.fits ? 'allowed: fits these fittings' : 'does not fit these fittings',
-                        c.fits ? (c.out ? 'click to allow it' : 'click to rule it out') : null,
+                        c.out ? 'ruled out: the engine will not pick it' : c.only ? 'only: the one driver the engine may pick'
+                          : c.fits ? 'allowed: fits these fittings' : 'does not fit these fittings',
+                        c.fits ? (c.out ? 'click to allow it' : c.only || fitsFor(pt).length < 2 ? 'click to rule it out' : 'click to make it the only one') : null,
                       ].filter(Boolean).join(' · ');
                       return (
-                        <td key={t} className={`dm-cell${use ? ` is-${use}` : ''}${c.fits ? ' is-fit' : ''}${c.out ? ' is-out' : ''}${c.note ? ' is-note' : ''}${c.note && !c.fits ? ' is-bad' : ''}`}>
-                          <button type="button" title={why} aria-label={`${pt} · ${t}: ${why}`} aria-pressed={c.fits ? !c.out : undefined}
-                            disabled={!c.fits} onClick={() => rule([[pt, t]], !c.out)}>
+                        <td key={t} className={`dm-cell${use ? ` is-${use}` : ''}${c.fits ? ' is-fit' : ''}${c.out ? ' is-out' : ''}${c.only ? ' is-only' : ''}${c.note ? ' is-note' : ''}${c.note && !c.fits ? ' is-bad' : ''}`}>
+                          <button type="button" title={why} aria-label={`${pt} · ${t}: ${why}`} 
+                            disabled={!c.fits} onClick={() => cycle(pt, t)}>
                             {use === 'all' ? '●' : use === 'some' ? '◐' : c.out ? '✕' : c.fits ? '○' : ''}
                             {c.forced && <span className="material-icons dm-pin">push_pin</span>}
+                            {c.only && <span className="dm-only">only</span>}
                             {c.note && <span className="dm-note">For</span>}
                           </button>
                         </td>
@@ -660,7 +677,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
             </table>
           </div>
           <div className="dm-legend">
-            <span>● used</span><span>◐ on some lines</span><span>○ allowed, not picked</span><span>✕ ruled out</span>
+            <span>● used</span><span>◐ on some lines</span><span>○ allowed, not picked</span><span><span className="dm-only">only</span> the only one allowed</span><span>✕ ruled out</span>
             <span><span className="material-icons dm-pin">push_pin</span> forced by hand on a line (wins over the matrix)</span>
             <span><span className="dm-note">For</span> named in the driver's own notes (Use With/For)</span>
             <span><span className="dm-swatch is-bad" /> named but does not match</span>
@@ -813,6 +830,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
           <div className="est-tr-sub">Rated {w.maxPowerW} W{w.maxFvV ? ` · ${w.maxFvV} V` : ''} − {spare} · {how}</div>
           {l.forcedIssue && <div className="est-tr-sub est-tr-warn">Forced type not used: {l.forcedIssue}</div>}
           {l.noteIssue && <div className="est-tr-sub est-tr-warn">Driver note not used: {l.noteIssue}</div>}
+          {l.emIssue && <div className="est-tr-sub est-tr-warn">Emergency driver on {l.emIssue}, which is not an E/Em type: check it is meant to be emergency.</div>}
           {others.length > 0 && (
             <details className="est-tr-alt">
               <summary>{others.length} alternative{others.length === 1 ? '' : 's'}</summary>
@@ -976,6 +994,11 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
             </span>
           </Tooltip>
         )}
+        {l.emIssue && (
+          <Tooltip content={[['Emergency driver on an ordinary type', ''], `${l.emIssue} is not an E/Em type but got ${l.typeRef}. Check it is meant to be emergency, or force another type (⋮).`]}>
+            <Icon name="report_problem" cls="est-forced bad" label="Emergency driver on an ordinary type" />
+          </Tooltip>
+        )}
         {l.noteIssue && (
           <Tooltip content={[['Driver note not used', ''], l.noteIssue]}>
             <Icon name="report_problem" cls="est-forced bad" label="Driver note not used" />
@@ -1115,7 +1138,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
       </LoadCheckBanner>
 
       {forcingPt && <ForcePositionType pt={forcingPt} />}
-      {matrixOpen && <DriverMatrix />}
+      {matrixOpen && DriverMatrix()}
       {loadsOpen && <LoadCheckDialog model={state.model} zone={zone} trial={trial} setTrial={setTrial} onClose={() => setLoadsOpen(false)} />}
 
       {patchOpen && (

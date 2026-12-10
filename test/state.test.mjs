@@ -525,4 +525,7 @@ test('RULE_OUT toggles drivers per PositionType, undoably, and none clears them'
   assert.deepEqual(s.ruledOut, { A: ['T1', 'T2'] });
   assert.deepEqual(reducer(s, { type: 'UNDO' }).ruledOut, { A: ['T1', 'T2'], B: ['T2'] });
   assert.deepEqual(reducer(s, { type: 'RULE_OUT' }).ruledOut, {});
+  // a pair's own flag wins: "only T1 for A" in one step
+  assert.deepEqual(reducer(s, { type: 'RULE_OUT', pairs: [['A', 'T1', false], ['A', 'T3', true]], on: true }).ruledOut,
+    { A: ['T2', 'T3'] });
 });
