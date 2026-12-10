@@ -28,7 +28,6 @@ const variationOrder = (r) => [r?.powerType === 'CV' ? 0 : r?.powerType === 'CC'
 export function workingText(l) {
   const note = l.viaNote ? `Use With/For: ${l.viaNote.col} "${l.viaNote.text}"; ` : '';
   return note + countText(l) + (l.noteIssue ? `; ${l.noteIssue}` : '')
-    + (l.noteClash ? `; ${l.typeRef} is noted "${l.noteClash.text}", not ${l.noteClash.types}` : '')
     + (l.emIssue ? `; emergency driver on ${l.emIssue}, not an E/Em type` : '');
 }
 function countText(l) {

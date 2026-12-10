@@ -409,24 +409,23 @@ export function planFromRequirements(model, zone, opts = {}) {
     const fits = sizingCandidates(model.inventory, units, allowLocal).map(size).filter(Boolean);
     const pts = [...new Set(group.map((r) => r.positionType).filter(Boolean))];
     const out = (t) => pts.some((p) => ruledOut[p]?.includes(t));
-    const cands = fits.filter((c) => !out(c.t.typeRef));
+    // A "For" note is exclusive both ways: the driver serves only the types it names,
+    // and a named type gets only its noted driver (5452's 24V CV parts differ only by profile).
+    // a noted driver with nothing to size it on (TBC) does not hold its types back
+    const sizable = (n) => { const t = model.inventory.find((x) => x.typeRef === n.typeRef); return !!(t && size(t)); };
+    const notedFor = (p) => noted.some((n) => n.positionTypes.includes(p) && sizable(n));
+    const byNote = (t) => { const n = noted.find((x) => x.typeRef === t);
+      return pts.every((p) => (n ? n.positionTypes.includes(p) : !notedFor(p))); };
+    const cands = fits.filter((c) => !out(c.t.typeRef) && byNote(c.t.typeRef));
     // A type whose note names every PositionType on the line is the designer's own
     // pick ("For A2, A6 type's") and comes first. Emergency stock is otherwise
     // always last. Then each mode's rules in turn, and the first rule that tells
     // two apart is also why the loser lost.
     const named = pts.length ? noted.filter((n) => !out(n.typeRef) && pts.every((p) => n.positionTypes.includes(p))) : [];
     const isNamed = (c) => named.some((n) => n.typeRef === c?.t.typeRef);
-    // A note reserves the driver: the twelve 24V CV parts differ only by LightShape
-    // profile, so "For C1" on one means it is C1's and not D9's. Order: names them all,
-    // names some, has no note, names only other types (used only when nothing else fits).
-    const noteRank = (c) => {
-      const n = noted.find((x) => x.typeRef === c.t.typeRef);
-      const k = n ? pts.filter((p) => n.positionTypes.includes(p)).length : -1;
-      return k < 0 ? 2 : k && k === pts.length ? 0 : k ? 1 : 3;
-    };
     // An emergency PositionType (suffix E/Em) is exactly what the EM stock is for, so there it comes first.
     const emLine = pts.length > 0 && pts.every((p) => /Em?$/.test(p));
-    const rules = [[noteRank, 'its driver note names other types'],
+    const rules = [[(c) => (isNamed(c) ? 0 : 1), 'its driver note names another type'],
       emLine ? [(c) => 1 - c.em, 'not emergency stock'] : RANK.em, ...PICK_BY[pickBy] ?? PICK_BY.single];
     const better = (a, b) => rules.reduce((d, [f]) => d || f(a) - f(b), 0);
     cands.sort(better);
@@ -465,7 +464,8 @@ export function planFromRequirements(model, zone, opts = {}) {
       unmatched.push({ key, qty, rows: group.map((r) => r.ref),
         positionTypes: [...new Set(group.map((r) => r.positionType).filter(Boolean))], noteIssue,
         fitTypes: fits.map((c) => c.t.typeRef),
-        reason: fits.length ? `Every driver that fits these is ruled out in the matrix (${fits.map((c) => c.t.typeRef).join(', ')})`
+        reason: fits.length && fits.every((c) => out(c.t.typeRef)) ? `Every driver that fits these is ruled out in the matrix (${fits.map((c) => c.t.typeRef).join(', ')})`
+          : fits.length ? `Driver "For" notes keep every driver that fits these for other types, or these types for a driver that does not fit (${fits.map((c) => c.t.typeRef).join(', ')})`
           : ch > 1 ? `No ElementType in the DesignDB can take these ${ch}-channel fittings (${ch} outputs on one driver)`
           : 'No ElementType in the DesignDB can take these' });
       continue;
@@ -493,12 +493,6 @@ export function planFromRequirements(model, zone, opts = {}) {
       viaNote: want && !forcedIssue ? null : named.find((n) => n.typeRef === best.t.typeRef) ?? null,
       noteIssue,
       // an EM driver on a fitting that is not an E/Em type, because nothing else fit or a note named it; a forced one is deliberate
-      // a driver whose note names other types, on the PositionTypes it does not name
-      noteClash: want && !forcedIssue ? null : (() => {
-        const n = noted.find((x) => x.typeRef === best.t.typeRef);
-        const miss = n ? pts.filter((p) => !n.positionTypes.includes(p)) : [];
-        return miss.length ? { types: miss.join(', '), text: n.text } : null;
-      })(),
       emIssue: best.em && !(want && !forcedIssue) ? pts.filter((p) => !/Em?$/.test(p)).join(', ') || null : null,
       loadW: totalW,
       controlGroup: group[0].controlGroup,
