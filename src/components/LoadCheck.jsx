@@ -65,18 +65,6 @@ export function LoadCheckDialog({ model, zone, trial, setTrial, onClose }) {
   );
 }
 
-export function LoadCheckButton({ model, zone, trial, setTrial, className = 'btn btn-sm btn-outline-secondary' }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" className={className} onClick={() => setOpen(true)} disabled={!loadTypes(model, zone).length}>
-        <span className="material-icons small-icon align-middle">bolt</span> Check Other Load
-      </button>
-      {open && <LoadCheckDialog model={model} zone={zone} trial={trial} setTrial={setTrial} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
 export function LoadCheckBanner({ model, trial, setTrial, children }) {
   const types = Object.keys(trial);
   if (!types.length) return null;

@@ -9,7 +9,9 @@ import Papa from 'papaparse';
 
 const COLUMNS = ['ElementTypeRef', 'ElementTypeName', 'MaxPower(W)', 'CurrentRange', 'OutputVoltage(V)',
   'NodeMaxPower(W)', 'NodeMaxForwardVoltage(fV)', 'NodeCurrent', 'ControlType', 'BallastCountPerUoM',
-  'Channels', 'Parameters', 'IsTBC', 'IsPropertiesTBC'];
+  'Channels', 'Parameters', 'IsTBC', 'IsPropertiesTBC',
+  // free text that may name the PositionTypes a driver is for (useFor.js)
+  'Details', 'Description', 'InternalNotesText', 'ExternalNotesText', 'ExtRef'];
 
 const s = (v) => (v == null ? '' : String(v).trim());
 const live = (r) => s(r.IsDeleted) === '';

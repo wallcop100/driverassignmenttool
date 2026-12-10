@@ -26,6 +26,10 @@ const variationOrder = (r) => [r?.powerType === 'CV' ? 0 : r?.powerType === 'CC'
 
 // The count in one line of arithmetic: what one driver holds, then how many.
 export function workingText(l) {
+  const note = l.viaNote ? `Use With/For: ${l.viaNote.col} "${l.viaNote.text}"; ` : '';
+  return note + countText(l) + (l.noteIssue ? `; ${l.noteIssue}` : '');
+}
+function countText(l) {
   const w = l.working;
   if (!w) return l.forced ? `Forced ${l.typeRef}, sized on watts: ${n2(l.loadW)}W → ${l.count}` : '';
   const m = w.keep !== 1 ? `×${n2(w.keep)}` : '';
@@ -65,7 +69,7 @@ function variationRows(name, entries, approved) {
       const groups = l.groupQty ? l.groupQty.map(([g]) => g).filter(Boolean) : [];
       rows.push(['', groups.join(', '), (l.locations ?? []).join(', '), (l.positionTypes ?? []).join(', '), n2(l.qty), n2(l.loadW),
         unmatched ? '-' : `${l.typeRef}${l.name ? ` ${l.name}` : ''}`, unmatched ? '' : l.count, unmatched ? '' : l.perDriver,
-        unmatched ? '' : LIMITS[l.limit]?.label ?? l.limit, unmatched ? l.reason : workingText(l)]);
+        unmatched ? '' : LIMITS[l.limit]?.label ?? l.limit, unmatched ? [l.reason, l.noteIssue].filter(Boolean).join('; ') : workingText(l)]);
     }
   }
   rows.push([{ v: 'Total', s: B }, '', '', '', { v: total(entries, 'qty'), s: B }, { v: total(entries, 'loadW'), s: B },
@@ -148,7 +152,7 @@ function assumptionRows(o = {}) {
       'Per driver: a driver serves one room. Per output: one room per output.'],
     ['Keep separate', 'Own line', [...new Set(o.ownLine ?? [])].join(', ') || 'Default',
       'PositionTypes ending E or Em (emergency) get a line of their own; the types listed are toggled against that.'],
-    ['Choice', 'Pick driver by', PICK[pick] ?? pick, 'Which type wins when several fit. Emergency stock always loses.'],
+    ['Choice', 'Pick driver by', PICK[pick] ?? pick, 'Which type wins when several fit. Emergency stock loses, except on an emergency (E/Em) PositionType, where it wins.'],
     ['Choice', 'Spare margin', `${Math.round((o.margin ?? 0.05) * 100)}%`, 'Every driver and output is filled to the rest of its rating.'],
     ['Choice', 'Local drivers', o.allowLocal ? 'Allowed' : 'Left out', 'Switched, unaddressed stock.'],
     ['Choice', 'Forced types', forced.length ? `${forced.length} line${forced.length === 1 ? '' : 's'}` : 'None',

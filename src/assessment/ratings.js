@@ -103,6 +103,10 @@ function explicitNode(row) {
   return { maxLoadW, maxFvV };
 }
 
+// [label, ...CSV columns it may arrive under]
+const NOTE_COLUMNS = [['Details', 'Details'], ['ExtRef', 'ExtRef'], ['Internal notes', 'InternalNotesText'],
+  ['External notes', 'ExternalNotesText'], ['Description', 'Description'], ['Name', 'ElementTypeName', 'Name', 'TypeName']];
+
 export function parseTypes(text) {
   const { rows } = readCsv(text, TYPE_ESSENTIAL, 'Driver Type CSV');
   const types = new Map();
@@ -124,6 +128,9 @@ export function parseTypes(text) {
         nodeRestrictions: nodeStr || composeNodeRestrictions(explicit ? explicitNode(row) : {}),
         ballast: num(row.BallastCountPerUoM),
         controlType: s(row.ControlType) || null,
+        // free text that may say which PositionTypes it is for (see useFor.js), most deliberate first
+        notes: NOTE_COLUMNS.map(([col, ...keys]) => ({ col, text: s(keys.map((k) => row[k]).find((v) => s(v))) }))
+          .filter((n) => n.text),
         nodes: [],
       });
     }

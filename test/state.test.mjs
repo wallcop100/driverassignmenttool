@@ -515,3 +515,14 @@ test('the review list copies as markdown tables, empty sections left out', async
   assert.match(md, /\| X1 \| tray \| E1 · OP\.1 \|/);
   assert.doesNotMatch(md, /Drivers added/);
 });
+
+test('RULE_OUT toggles drivers per PositionType, undoably, and none clears them', () => {
+  let s = reducer(initialState, { type: 'INIT', model, ruledOut: { A: ['T1'] } });
+  assert.deepEqual(s.ruledOut, { A: ['T1'] });
+  s = reducer(s, { type: 'RULE_OUT', pairs: [['A', 'T2'], ['B', 'T2']], on: true });
+  assert.deepEqual(s.ruledOut, { A: ['T1', 'T2'], B: ['T2'] });
+  s = reducer(s, { type: 'RULE_OUT', pairs: [['B', 'T2']], on: false });
+  assert.deepEqual(s.ruledOut, { A: ['T1', 'T2'] });
+  assert.deepEqual(reducer(s, { type: 'UNDO' }).ruledOut, { A: ['T1', 'T2'], B: ['T2'] });
+  assert.deepEqual(reducer(s, { type: 'RULE_OUT' }).ruledOut, {});
+});

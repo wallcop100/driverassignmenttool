@@ -1,14 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { listSessions } from '../persist.js';
-import { compareEstimate, ESTIMATE_WARNING, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads, LIMITS } from '../engine.js';
+import { compareEstimate, ESTIMATE_WARNING, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads, LIMITS, noteTargets, modelPositionTypes } from '../engine.js';
 import { effectiveDrivers } from '../state.js';
 import { ratingsOf } from '../typeFaults.js';
 import { openReport } from '../bugReports.js';
 import { isEmbedded } from '../embed.js';
 import { hash } from '../core/errorId.js';
 import KebabMenu from './KebabMenu.jsx';
-import { LoadCheckBanner, LoadCheckButton } from './LoadCheck.jsx';
+import { LoadCheckBanner, LoadCheckDialog, loadTypes } from './LoadCheck.jsx';
 import NewTypeDialog from './NewTypeDialog.jsx';
 import Tooltip from './Tooltip.jsx';
 import ViewToggle from './ViewToggle.jsx';
@@ -239,6 +239,8 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
   const trying = Object.keys(trial);
   const model = useMemo(() => withTrialLoads(state.model, trial), [state.model, trial]);
   const [zones, setZones] = useState([]);
+  const [matrixOpen, setMatrixOpen] = useState(false);
+  const [loadsOpen, setLoadsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
   const [patchOpen, setPatchOpen] = useState(false);
@@ -254,16 +256,25 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     margin: prefs.margin,
     forced: state.forcedTypes,
     ownLine: state.ownLine,
+    ruledOut: state.ruledOut,
     // the pivot filters an Excel user would set; the overlay sends one hub's rows already
     rowFilter: isEmbedded() ? null : state.rowFilter,
   };
   const [approved, approve] = useApproval(state.model, opts, zone, state.approvedHubs, dispatch);
+  // the matrix spans every hub of the job, whichever hub this page is on
+  const [jobZones, setJobZones] = useState(null);
+  useEffect(() => {
+    if (!matrixOpen) { setJobZones(null); return undefined; }
+    let stale = false;
+    api.estimate(opts, null, model).then((z) => !stale && setJobZones(z)).catch((e) => setError(e.message));
+    return () => { stale = true; };
+  }, [matrixOpen, zones]);
   useEffect(() => {
     let stale = false;
     api.estimate(opts, zone, model).then((z) => !stale && setZones(z)).catch((e) => setError(e.message));
     return () => { stale = true; };
   }, [model, zone, prefs.restrictControlGroup, prefs.splitByType, prefs.splitByLocation,
-      prefs.nodeSplitByType, prefs.nodeSplitByLocation, prefs.allowLocal, prefs.pickBy, prefs.preferSingleOutput, prefs.margin, state.forcedTypes, state.ownLine, state.rowFilter]);
+      prefs.nodeSplitByType, prefs.nodeSplitByLocation, prefs.allowLocal, prefs.pickBy, prefs.preferSingleOutput, prefs.margin, state.forcedTypes, state.ownLine, state.ruledOut, state.rowFilter]);
 
   // Overlay: hubs estimated in other frames of this branch+set, not this one.
   const otherHubs = useMemo(() => {
@@ -414,6 +425,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
   const [forcing, setForcing] = useState(null);
   // one driver type for every line a PositionType is on (5SVFZX)
   const [forcingPt, setForcingPt] = useState(null);
+  // every PositionType against every driver type, as the engine sized them: edits in bulk
   // now and then, so it is not wallpaper (5KEFGM)
   // a nudge on one open in three: either the note flashes, or (7SKR2E) it asks to be agreed to first
   const [nudge] = useState(() => { const r = Math.random(); return r < 1 / 3 ? 'flash' : r < 2 / 3 ? 'confirm' : null; });
@@ -548,10 +560,118 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     );
   };
 
+  const ptsOf = (l) => l.positionTypes ?? (l.rows ?? []).map((ref) => reqByRef.get(ref)?.positionType);
+  // every line a type may be forced on, across all hubs
+  const forceable = (from = zones) => from.flatMap((z) => [...z.lines, ...z.unmatched.filter((u) => !u.skipped || u.key.startsWith('no-power-type'))]
+    .map((l) => ({ k: `${z.zone}|${l.key}`, l })));
+  // driver types whose notes say which PositionTypes they are for ("For A2 type's")
+  const noted = useMemo(() => noteTargets(model.inventory, modelPositionTypes(model)), [model]);
+
+  // Rows PositionTypes, columns driver types; each cell is what the engine made of
+  // that pair over every line the PositionType is on. A cell says which drivers are
+  // allowed, not which one: click one that fits to rule it out (or back in), and the
+  // engine picks among the rest, so a single- and a dual-output part can both stay in.
+  const DriverMatrix = () => {
+    const scope = jobZones ?? zones;
+    const items = forceable(scope);
+    const pts = [...new Set(items.flatMap(({ l }) => ptsOf(l)).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const linesOf = (pt) => items.filter(({ l }) => ptsOf(l).includes(pt));
+    const noteFor = (t, pt) => noted.get(t)?.positionTypes.includes(pt);
+    const isOut = (pt, t) => !!state.ruledOut[pt]?.includes(t);
+    const cols = driverTypes.filter((t) => items.some(({ l }) => l.typeRef === t || l.fitTypes?.includes(t))
+      || pts.some((pt) => noteFor(t, pt)));
+    const cell = (pt, t) => {
+      const ls = linesOf(pt);
+      return {
+        ls,
+        used: ls.filter(({ l }) => l.typeRef === t).length,
+        fits: ls.length > 0 && ls.every(({ l }) => l.fitTypes?.includes(t)),
+        out: isOut(pt, t),
+        forced: ls.some(({ k }) => state.forcedTypes[k] === t),
+        note: noteFor(t, pt),
+        viaNote: ls.some(({ l }) => l.typeRef === t && l.viaNote),
+      };
+    };
+    const rule = (pairs, on) => dispatch({ type: 'RULE_OUT', pairs, on });
+    const anyOut = Object.keys(state.ruledOut).length > 0;
+    const close = () => setMatrixOpen(false);
+    const facts = (t) => {
+      const x = (model.inventory ?? []).find((y) => y.typeRef === t);
+      return x ? [ratingsOf(x), `${x.nodes?.length ?? 1} out`].join(" · ") : "";
+    };
+    return (
+      <div className="nt-backdrop" onClick={(e) => e.target === e.currentTarget && close()}>
+        <div className="fd-dialog dm-dialog" role="dialog" aria-label="PositionType × driver matrix">
+          <div className="fd-head">
+            <b>PositionType × driver</b>
+            <small className="text-secondary">{`${scope.length} hub${scope.length === 1 ? '' : 's'}`} · the engine picks among the drivers left in; click one that fits to rule it out or back in</small>
+            {anyOut && <button className="btn btn-sm btn-link p-0 ms-auto" onClick={() => rule(null)}>Allow all</button>}
+            <button className={`btn btn-sm btn-link p-0${anyOut ? '' : ' ms-auto'}`} onClick={close}>close</button>
+          </div>
+          <div className="dm-scroll">
+            <table className="dm-table">
+              <thead><tr>
+                <th className="dm-corner">PositionType</th>
+                {cols.map((t) => {
+                  const where = pts.filter((pt) => cell(pt, t).fits);
+                  const allOut = where.length > 0 && where.every((pt) => isOut(pt, t));
+                  return (
+                    <th key={t} className="dm-col">
+                      <Tooltip content={[...(typeFacts(t) ?? []), ['Fits', where.join(', ') || 'none here'],
+                        ['Click', allOut ? 'allow it everywhere it fits' : 'rule it out everywhere']]}>
+                        <button type="button" disabled={!where.length} aria-label={`${t}: ${facts(t)}`}
+                          onClick={() => rule(where.map((pt) => [pt, t]), !allOut)}>
+                          <span>{t}</span><small>{nameOf(t)}</small><small>{facts(t)}</small>
+                        </button>
+                      </Tooltip>
+                    </th>
+                  );
+                })}
+              </tr></thead>
+              <tbody>
+                {pts.map((pt) => (
+                  <tr key={pt}>
+                    <th className="dm-pt">{pt}<small>{linesOf(pt).length} line{linesOf(pt).length === 1 ? '' : 's'}</small></th>
+                    {cols.map((t) => {
+                      const c = cell(pt, t);
+                      const use = c.used === c.ls.length ? 'all' : c.used ? 'some' : null;
+                      const why = [
+                        use === 'all' ? 'Used on every line' : use ? `Used on ${c.used} of ${c.ls.length} lines` : null,
+                        c.forced ? 'forced by hand on a line' : c.viaNote ? 'picked by its Use With/For note' : use ? 'automatic pick' : null,
+                        c.note ? `its note: "${noted.get(t).text}"` : null,
+                        c.out ? 'ruled out: the engine will not pick it' : c.fits ? 'allowed: fits these fittings' : 'does not fit these fittings',
+                        c.fits ? (c.out ? 'click to allow it' : 'click to rule it out') : null,
+                      ].filter(Boolean).join(' · ');
+                      return (
+                        <td key={t} className={`dm-cell${use ? ` is-${use}` : ''}${c.fits ? ' is-fit' : ''}${c.out ? ' is-out' : ''}${c.note ? ' is-note' : ''}${c.note && !c.fits ? ' is-bad' : ''}`}>
+                          <button type="button" title={why} aria-label={`${pt} · ${t}: ${why}`} aria-pressed={c.fits ? !c.out : undefined}
+                            disabled={!c.fits} onClick={() => rule([[pt, t]], !c.out)}>
+                            {use === 'all' ? '●' : use === 'some' ? '◐' : c.out ? '✕' : c.fits ? '○' : ''}
+                            {c.forced && <span className="material-icons dm-pin">push_pin</span>}
+                            {c.note && <span className="dm-note">For</span>}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="dm-legend">
+            <span>● used</span><span>◐ on some lines</span><span>○ allowed, not picked</span><span>✕ ruled out</span>
+            <span><span className="material-icons dm-pin">push_pin</span> forced by hand on a line (wins over the matrix)</span>
+            <span><span className="dm-note">For</span> named in the driver's own notes (Use With/For)</span>
+            <span><span className="dm-swatch is-bad" /> named but does not match</span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const ForcePositionType = ({ pt }) => {
-    const ptsOf = (l) => l.positionTypes ?? (l.rows ?? []).map((ref) => reqByRef.get(ref)?.positionType);
-    const lines = zones.flatMap((z) => [...z.lines, ...z.unmatched.filter((u) => !u.skipped || u.key.startsWith('no-power-type'))]
-      .filter((l) => ptsOf(l).includes(pt)).map((l) => ({ k: `${z.zone}|${l.key}`, l })));
+    const lines = forceable().filter(({ l }) => ptsOf(l).includes(pt));
     const fits = driverTypes.filter((t) => lines.every(({ l }) => (l.fitTypes ?? []).includes(t)));
     const now = new Set(lines.map(({ k }) => state.forcedTypes[k] ?? ''));
     const mixed = lines.filter(({ l }) => ptsOf(l).some((x) => x && x !== pt)).length;
@@ -619,7 +739,8 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
       : [{ positionType: l.positionTypes?.join(', '), qty: l.qty, refs: l.rows, wPer: w.wPer, fvPer: w.fvPer }];
     const taken = l.considered?.find((c) => c.taken);
     const others = (l.considered ?? []).filter((c) => !c.taken);
-    const how = taken?.mismatch ? `forced · does not match: ${taken.mismatch}`
+    const how = l.viaNote ? `Use With/For · its ${l.viaNote.col}: "${l.viaNote.text}"${taken?.mismatch ? ` · does not match: ${taken.mismatch}` : ''}`
+      : taken?.mismatch ? `forced · does not match: ${taken.mismatch}`
       : l.forced && !l.forcedIssue ? 'forced' : `auto · ${PICK_LABEL[opts.pickBy]?.toLowerCase() ?? 'fit'}`;
     const spare = `${Math.round((1 - w.keep) * 100)}% spare`;
     const Row = ({ label, lim, load, capacity, fits }) => (
@@ -691,6 +812,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
           </div>
           <div className="est-tr-sub">Rated {w.maxPowerW} W{w.maxFvV ? ` · ${w.maxFvV} V` : ''} − {spare} · {how}</div>
           {l.forcedIssue && <div className="est-tr-sub est-tr-warn">Forced type not used: {l.forcedIssue}</div>}
+          {l.noteIssue && <div className="est-tr-sub est-tr-warn">Driver note not used: {l.noteIssue}</div>}
           {others.length > 0 && (
             <details className="est-tr-alt">
               <summary>{others.length} alternative{others.length === 1 ? '' : 's'}</summary>
@@ -846,6 +968,19 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
             <Icon name="report_problem" cls="est-forced bad" label="Segments don't add up" />
           </Tooltip>
         )}
+        {l.viaNote && (
+          <Tooltip content={[['Use With/For', ''], `Picked because its ${l.viaNote.col} says "${l.viaNote.text}".`,
+            l.mismatch ? `Does not match: ${l.mismatch}` : 'The engine checked it fits these fittings.'].filter(Boolean)}>
+            <span className={`est-usefor${l.mismatch ? ' bad' : ''}`} tabIndex={0}>
+              <Icon name="sticky_note_2" cls="" label="Use With/For" />Use For
+            </span>
+          </Tooltip>
+        )}
+        {l.noteIssue && (
+          <Tooltip content={[['Driver note not used', ''], l.noteIssue]}>
+            <Icon name="report_problem" cls="est-forced bad" label="Driver note not used" />
+          </Tooltip>
+        )}
         {l.forced && (
           <Tooltip content={[['Forced', ''], l.mismatch ? `Does not match: ${l.mismatch}` : l.forcedIssue ?? 'On this line instead of the automatic pick.']}>
             <Icon name={l.mismatch || l.forcedIssue ? 'report_problem' : 'push_pin'} cls={`est-forced${l.mismatch || l.forcedIssue ? ' bad' : ''}`} label="Forced" />
@@ -980,6 +1115,8 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
       </LoadCheckBanner>
 
       {forcingPt && <ForcePositionType pt={forcingPt} />}
+      {matrixOpen && <DriverMatrix />}
+      {loadsOpen && <LoadCheckDialog model={state.model} zone={zone} trial={trial} setTrial={setTrial} onClose={() => setLoadsOpen(false)} />}
 
       {patchOpen && (
         <PatchDialog opts={opts} zone={zone} others={otherHubs} perDriver={!!prefs.patchPerDriver}
@@ -1159,6 +1296,15 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                   <span className="material-icons">unfold_more</span><span className="grow">Expand all rows</span>
                 </button>
               )}
+              <div className="hub-mdiv" />
+              <button type="button" className="hub-mi" onClick={() => { setMatrixOpen(true); setBar(null); }}
+                title="Every PositionType against every driver type, to allow or rule them out in bulk">
+                <span className="material-icons">grid_on</span><span className="grow">PositionType × driver matrix</span>
+              </button>
+              <button type="button" className="hub-mi" disabled={!loadTypes(state.model, zone).length}
+                onClick={() => { setLoadsOpen(true); setBar(null); }}>
+                <span className="material-icons">bolt</span><span className="grow">Check Other Load</span>
+              </button>
               {canStep && <>
                 <div className="hub-mdiv" />
                 <label className="hub-mi">
@@ -1186,20 +1332,23 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
         )}
 
         <span className="flex-grow-1" />
-        <LoadCheckButton model={state.model} zone={zone} trial={trial} setTrial={setTrial} className="hub-tb" />
-        <button type="button" className="hub-tb" onClick={exportCsv}>
-          <span className="material-icons">download</span>Export CSV
-        </button>
-        {!isEmbedded() && (
-          <button type="button" className="hub-tb" onClick={() => exportXlsx().catch((e) => setError(e.message))}
-            title="Every hub: the assessment as given, then a sheet per variation with the working. Approved hubs are green.">
-            <span className="material-icons">table_view</span>Export XLSX
-          </button>
-        )}
-        <button type="button" className="hub-tb is-solid" onClick={() => setPatchOpen(true)}
-          title="An ExcelScript that appends these drivers to the Elements sheet">
-          <span className="material-icons">{copied ? 'check' : 'content_copy'}</span>{copied ? 'Copied' : 'Copy Elements patch…'}
-        </button>
+        <span className="hub-menuwrap">
+          {menuButton('export', 'download', 'Export')}
+          {bar === 'export' && (
+            <div style={menuAt} className="hub-menu">
+              <button type="button" className="hub-mi" onClick={() => { exportCsv(); setBar(null); }}>
+                <span className="material-icons">download</span><span className="grow">Export CSV</span></button>
+              {!isEmbedded() && (
+                <button type="button" className="hub-mi" onClick={() => { exportXlsx().catch((e) => setError(e.message)); setBar(null); }}
+                  title="Every hub: the assessment as given, then a sheet per variation with the working. Approved hubs are green.">
+                  <span className="material-icons">table_view</span><span className="grow">Export XLSX</span></button>
+              )}
+              <button type="button" className="hub-mi" onClick={() => { setPatchOpen(true); setBar(null); }}
+                title="An ExcelScript that appends these drivers to the Elements sheet">
+                <span className="material-icons">{copied ? 'check' : 'content_copy'}</span><span className="grow">{copied ? 'Copied' : 'Copy Elements patch…'}</span></button>
+            </div>
+          )}
+        </span>
       </div>
 
       {zone && !rows.length && (

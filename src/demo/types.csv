@@ -1,0 +1,3 @@
+ElementTypeRef,ElementTypeName,Driver Restrictions,Node Restrictions,Channels,ControlType,Details
+ET-CCR-D-350-1CH-01,EldoLED SOLODrive 360/A at 350mA,30W | 0.35A,55fV,1,DALI,For W03 type's
+ET-CCR-D-TBC-1CH-01,Driver TBC,,,1,DALI,For B02w type's
