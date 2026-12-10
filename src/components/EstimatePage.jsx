@@ -598,7 +598,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
     const close = () => setMatrixOpen(false);
     const facts = (t) => {
       const x = (model.inventory ?? []).find((y) => y.typeRef === t);
-      return x ? [ratingsOf(x), `${x.nodes?.length ?? 1} out`].join(' · ') : '';
+      return x ? [ratingsOf(x), `${x.nodes?.length ?? 1} out`].join(" · ") : "";
     };
     return (
       <div className="nt-backdrop" onClick={(e) => e.target === e.currentTarget && close()}>
@@ -622,7 +622,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                         ['Click', allOut ? 'allow it everywhere it fits' : 'rule it out everywhere']]}>
                         <button type="button" disabled={!where.length} aria-label={`${t}: ${facts(t)}`}
                           onClick={() => rule(where.map((pt) => [pt, t]), !allOut)}>
-                          <span>{t}</span><small>{facts(t)}</small>
+                          <span>{t}</span><small>{nameOf(t)}</small><small>{facts(t)}</small>
                         </button>
                       </Tooltip>
                     </th>
