@@ -8,7 +8,7 @@ import { openReport } from '../bugReports.js';
 import { isEmbedded } from '../embed.js';
 import { hash } from '../core/errorId.js';
 import KebabMenu from './KebabMenu.jsx';
-import { LoadCheckBanner, LoadCheckButton } from './LoadCheck.jsx';
+import { LoadCheckBanner, LoadCheckDialog, loadTypes } from './LoadCheck.jsx';
 import NewTypeDialog from './NewTypeDialog.jsx';
 import Tooltip from './Tooltip.jsx';
 import ViewToggle from './ViewToggle.jsx';
@@ -240,6 +240,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
   const model = useMemo(() => withTrialLoads(state.model, trial), [state.model, trial]);
   const [zones, setZones] = useState([]);
   const [matrixOpen, setMatrixOpen] = useState(false);
+  const [loadsOpen, setLoadsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
   const [patchOpen, setPatchOpen] = useState(false);
@@ -1115,6 +1116,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
 
       {forcingPt && <ForcePositionType pt={forcingPt} />}
       {matrixOpen && <DriverMatrix />}
+      {loadsOpen && <LoadCheckDialog model={state.model} zone={zone} trial={trial} setTrial={setTrial} onClose={() => setLoadsOpen(false)} />}
 
       {patchOpen && (
         <PatchDialog opts={opts} zone={zone} others={otherHubs} perDriver={!!prefs.patchPerDriver}
@@ -1294,6 +1296,15 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                   <span className="material-icons">unfold_more</span><span className="grow">Expand all rows</span>
                 </button>
               )}
+              <div className="hub-mdiv" />
+              <button type="button" className="hub-mi" onClick={() => { setMatrixOpen(true); setBar(null); }}
+                title="Every PositionType against every driver type, to allow or rule them out in bulk">
+                <span className="material-icons">grid_on</span><span className="grow">PositionType × driver matrix</span>
+              </button>
+              <button type="button" className="hub-mi" disabled={!loadTypes(state.model, zone).length}
+                onClick={() => { setLoadsOpen(true); setBar(null); }}>
+                <span className="material-icons">bolt</span><span className="grow">Check Other Load</span>
+              </button>
               {canStep && <>
                 <div className="hub-mdiv" />
                 <label className="hub-mi">
@@ -1321,10 +1332,6 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
         )}
 
         <span className="flex-grow-1" />
-        <button type="button" className="hub-tb" onClick={() => setMatrixOpen(true)} title="Every PositionType against every driver type, to change them in bulk">
-          <span className="material-icons">grid_on</span>Matrix
-        </button>
-        <LoadCheckButton model={state.model} zone={zone} trial={trial} setTrial={setTrial} className="hub-tb" />
         <button type="button" className="hub-tb" onClick={exportCsv}>
           <span className="material-icons">download</span>Export CSV
         </button>
