@@ -72,6 +72,21 @@ test('by hub: the synopsis says what to add or remove against the DesignDB', asy
   assert.deepEqual(rows.find((r) => r[6] === 'ET-OLD-01 Gone').slice(7), [0, 1, 'Remove 1']);
 });
 
+test('by hub: a hub of one line goes on the Other tab, every driver still counted', async () => {
+  const model = buildEstimate(csv, types);
+  const zones = estimate(model, {});
+  const z = zones.find((x) => x.lines.length > 1);
+  z.lines = z.lines.slice(0, 1);
+  z.unmatched = [];
+  const wb = XLSX.read(await estimateWorkbook({ assessment: csv, zones, requirements: model.requirements, byHub: true }));
+  assert.ok(!wb.SheetNames.some((n) => n.startsWith(z.zone)), wb.SheetNames.join());
+  assert.equal(wb.SheetNames.at(-2), 'Other');
+  const other = XLSX.utils.sheet_to_json(wb.Sheets.Other, { header: 1 });
+  assert.ok(other.some((r) => String(r[0]).startsWith(z.zone)));
+  const totals = wb.SheetNames.slice(1, -1).map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 }).find((r) => r[0] === 'Total')[7] ?? 0);
+  assert.equal(totals.reduce((a, b) => a + b, 0), zones.reduce((a, x) => a + x.lines.reduce((n, l) => n + l.count, 0), 0));
+});
+
 test('the working is one line of arithmetic', () => {
   const l = { limit: 'fV', qty: 7, perDriver: 2, count: 4,
     working: { keep: 0.9, slots: 1, maxFvV: 55, fvPer: 20, perNodeFv: 2 } };
