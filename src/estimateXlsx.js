@@ -1,7 +1,8 @@
 // The Assessment as a workbook, to read rather than to edit: the assessment as
 // it came in, then one sheet per variation (12V CV Single Colour DALI, 350mA CC
 // Tuneable DALI, ...) laid out like a pivot - each hub, its lines under it, and
-// the arithmetic behind each count. Approved hubs are green.
+// the arithmetic behind each count. Approved hubs are green. byHub turns the
+// pivot round: a sheet per hub, its variations under it, approved tabs green.
 //
 // SheetJS community edition cannot write fills, so the OOXML is written here
 // and only zipped by SheetJS (its CFB container).
@@ -48,27 +49,39 @@ function countText(l) {
 }
 
 const HEAD = ['Hub', 'Control groups', 'Locations', 'Position types', 'Qty', 'Load (W)', 'Driver', 'Drivers', 'Per driver', 'Limited by', 'Working'];
-const WIDTHS = [18, 26, 26, 18, 9, 11, 28, 10, 10, 14, 52];
+const WIDTHS = [18, 26, 26, 18, 9, 11, 28, 10, 12, 14, 52];
 const B = 1; const G = 2; const BG = 3; // bold, green, bold green
 
+const hubLabel = (z) => (z.hubRef && z.hubRef !== z.zone ? `${z.zone} (${z.hubRef})` : z.zone);
+
 // One sheet's rows: each cell is a value or { v, s } with a style index.
-function variationRows(name, entries, approved) {
-  const rows = [[{ v: name, s: B }]];
-  const hubs = new Map();
-  for (const e of entries) hubs.set(e.z.zone, [...(hubs.get(e.z.zone) ?? []), e]);
+// By driver type the sheet is one variation, grouped by hub; byHub flips it: one hub, grouped by variation.
+// other: the by-hub book's catch-all, many small hubs grouped by hub, each line saying its variation.
+function pivotRows(name, entries, approved, { byHub = false, other = false, placed = null } = {}) {
+  const oneHub = byHub && !other;
+  const signed = oneHub && approved.has(entries[0]?.z.zone);
+  const rows = [[{ v: name, s: signed ? BG : B }]];
+  const groups = new Map();
+  for (const e of entries) {
+    const k = oneHub ? e.variation : e.z.zone;
+    groups.set(k, [...(groups.get(k) ?? []), e]);
+  }
   const total = (es, k) => n2(es.reduce((a, e) => a + (e.l[k] ?? 0), 0));
   const drivers = entries.filter((e) => !e.unmatched);
-  rows.push([`${total(drivers, 'count')} drivers across ${hubs.size} hub${hubs.size === 1 ? '' : 's'}. Approved hubs are green.`], []);
-  rows.push(HEAD.map((v) => ({ v, s: B })));
+  const n = groups.size;
+  const d = total(drivers, 'count');
+  const ds = `${d} driver${d === 1 ? '' : 's'}`;
+  rows.push([oneHub ? `${ds} in ${n} variation${n === 1 ? '' : 's'}.${signed ? ' This hub is approved.' : ''}`
+    : `${ds} across ${n} hub${n === 1 ? '' : 's'}${other ? ': LE and Local hubs, and hubs with one line' : ''}. Approved hubs are green.`], []);
+  rows.push((oneHub ? ['Variation', ...HEAD.slice(1)] : other ? ['Hub / variation', ...HEAD.slice(1)] : HEAD).map((v) => ({ v, s: B })));
   const head = rows.length;
-  for (const [zone, es] of hubs) {
-    const z = es[0].z;
-    const s = approved.has(zone) ? BG : B;
-    const label = z.hubRef && z.hubRef !== zone ? `${zone} (${z.hubRef})` : zone;
-    rows.push([{ v: label, s }, ...Array(9).fill({ v: '', s: s & G }), { v: approved.has(zone) ? 'Approved' : '', s: s & G }]);
-    for (const { l, unmatched } of es) {
+  for (const [k, es] of groups) {
+    const ok = approved.has(es[0].z.zone);
+    const s = ok ? BG : B;
+    rows.push([{ v: oneHub ? k : hubLabel(es[0].z), s }, ...Array(9).fill({ v: '', s: s & G }), { v: ok ? 'Approved' : '', s: s & G }]);
+    for (const { l, unmatched, variation } of es) {
       const groups = l.groupQty ? l.groupQty.map(([g]) => g).filter(Boolean) : [];
-      rows.push(['', groups.join(', '), (l.locations ?? []).join(', '), (l.positionTypes ?? []).join(', '), n2(l.qty), n2(l.loadW),
+      rows.push([other ? variation : '', groups.join(', '), (l.locations ?? []).join(', '), (l.positionTypes ?? []).join(', '), n2(l.qty), n2(l.loadW),
         unmatched ? '-' : `${l.typeRef}${l.name ? ` ${l.name}` : ''}`, unmatched ? '' : l.count, unmatched ? '' : l.perDriver,
         unmatched ? '' : LIMITS[l.limit]?.label ?? l.limit, unmatched ? [l.reason, l.noteIssue].filter(Boolean).join('; ') : workingText(l)]);
     }
@@ -84,20 +97,41 @@ function variationRows(name, entries, approved) {
     t[approved.has(z.zone) ? 0 : 1] += l.count;
     by.set(k, t);
   }
-  if (by.size) {
+  // the sheet's hubs against what the DesignDB already places there: the estimate, then add or remove
+  if (byHub && placed) {
+    const have = {};
+    for (const zone of new Set(entries.map((e) => e.z.zone))) {
+      for (const [t, { label, n }] of Object.entries(placed[zone] ?? {})) (have[t] ??= { label, n: 0 }).n += n;
+    }
+    const want = new Map();
+    for (const { l } of drivers) {
+      const w = want.get(l.typeRef) ?? { label: `${l.typeRef}${l.name ? ` ${l.name}` : ''}`, n: 0 };
+      w.n += l.count;
+      want.set(l.typeRef, w);
+    }
+    for (const [t, { label }] of Object.entries(have)) if (!want.has(t)) want.set(t, { label, n: 0 });
+    if (want.size) {
+      rows.push([], [{ v: 'Drivers by type', s: B }, '', '', '', '', '', { v: 'Driver', s: B }, { v: 'Estimate', s: B },
+        { v: 'In DesignDB', s: B }, { v: 'Add / remove', s: B }]);
+      for (const [t, { label, n }] of [...want].sort(([a], [b]) => a.localeCompare(b))) {
+        const d = n - (have[t]?.n ?? 0);
+        rows.push(['', '', '', '', '', '', label, n, have[t]?.n ?? 0, d > 0 ? `Add ${d}` : d < 0 ? `Remove ${-d}` : 'None']);
+      }
+    }
+  } else if (by.size) {
     rows.push([], [{ v: 'Drivers by type', s: B }, '', '', '', '', '', { v: 'Driver', s: B }, { v: 'Approved', s: B },
       { v: 'Not yet', s: B }, { v: 'Total', s: B }]);
     for (const [k, [a, b]] of [...by].sort()) rows.push(['', '', '', '', '', '', k, a, b, a + b]);
   }
   rows.push([], [ESTIMATE_WARNING]);
-  return { rows, head, widths: WIDTHS, filter: `A${head}:K${head}` };
+  return { rows, head, widths: WIDTHS, filter: `A${head}:K${head}`, tab: signed ? 'FF63BE7B' : null };
 }
 
 const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c])
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 const col = (i) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
 
-function sheetXml({ rows, head, widths, filter }) {
+function sheetXml({ rows, head, widths, filter, tab }) {
   const body = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => {
     const { v, s } = c != null && typeof c === 'object' ? c : { v: c, s: 0 };
     const a = `r="${col(ci)}${ri + 1}"${s ? ` s="${s}"` : ''}`;
@@ -107,7 +141,7 @@ function sheetXml({ rows, head, widths, filter }) {
   }).join('')}</row>`).join('');
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    + '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' // printed one page wide
+    + `<sheetPr>${tab ? `<tabColor rgb="${tab}"/>` : ''}<pageSetUpPr fitToPage="1"/></sheetPr>` // printed one page wide
     + (head ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${head}" topLeftCell="A${head + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : '')
     + `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
     + `<sheetData>${body}</sheetData>${filter ? `<autoFilter ref="${filter}"/>` : ''}`
@@ -125,6 +159,17 @@ function sheetNames(names) {
     seen.add(name.toLowerCase());
     return name;
   });
+}
+
+// hub Ref or ExtRef -> its type (LE1, PSUHUB-D, ...), from the assessment's own columns
+function hubTypes(text) {
+  const out = new Map();
+  for (const r of Papa.parse(text ?? '', { header: true, skipEmptyLines: true }).data) {
+    const t = r.Link_SecondaryPowerTypeRef;
+    if (!t) continue;
+    for (const k of [r.Link_SecondaryPowerRef, r.Link_SecondaryPowerExtRef]) if (k) out.set(k, t);
+  }
+  return out;
 }
 
 // The assessment as the user gave it, numbers as numbers
@@ -178,8 +223,9 @@ function assumptionRows(o = {}) {
 
 // The sheets as data: [{ name, rows, head, widths, filter }]. Exported for the tests.
 // zones: api.estimate() for every hub; requirements: model.requirements; approved: Set of hub labels;
-// options: the estimate's settings, for the Assumptions sheet.
-export function estimateSheets({ assessment, zones, requirements, approved = new Set(), options = {} }) {
+// options: the estimate's settings, for the Assumptions sheet; byHub: a sheet per hub instead of per variation;
+// placed: { [hub]: { [typeRef]: { label, n } } } drivers the DesignDB already has, or null when it was not loaded.
+export function estimateSheets({ assessment, zones, requirements, approved = new Set(), options = {}, byHub = false, placed = null }) {
   const byRef = new Map((requirements ?? []).map((r) => [r.ref, r]));
   const groups = new Map();
   for (const z of zones) {
@@ -190,16 +236,26 @@ export function estimateSheets({ assessment, zones, requirements, approved = new
       // an unmatched line carries only its rows; the rest comes from them
       const rs = (l.rows ?? []).map((x) => byRef.get(x)).filter(Boolean);
       const uniq = (k) => [...new Set(rs.map((x) => x[k]).filter(Boolean))].sort();
-      groups.get(name).entries.push({ z, unmatched, l: { loadW: rs.reduce((a, x) => a + (x.loadW ?? 0), 0),
+      groups.get(name).entries.push({ z, unmatched, variation: name, local: r?.controlType === 'LOCAL', l: { loadW: rs.reduce((a, x) => a + (x.loadW ?? 0), 0),
         locations: uniq('location'), groupQty: uniq('controlGroup').map((g) => [g]), ...l } });
     }
   }
   const raw = rawRows(assessment);
   const vars = [...groups].sort(([a, x], [b, y]) => x.order[0] - y.order[0] || x.order[1] - y.order[1] || a.localeCompare(b));
-  const names = sheetNames(['Assessment', ...vars.map(([n]) => n), 'Assumptions']);
+  // by hub: the same entries, variation order kept, regrouped per hub in the estimate's hub order.
+  // LE and Local hubs, and hubs of one line, share an Other tab (Erik: a job has 150+ hubs).
+  let pages = vars.map(([n, { entries }]) => [n, entries, false]);
+  if (byHub) {
+    const leHub = hubTypes(assessment);
+    const all = zones.map((z) => [hubLabel(z), vars.flatMap(([, { entries }]) => entries.filter((e) => e.z === z))]).filter(([, es]) => es.length);
+    const small = ([, es]) => es.length === 1 || es.every((e) => e.local) || /^LE/i.test(leHub.get(es[0].z.zone) ?? leHub.get(es[0].z.hubRef) ?? '');
+    const rest = all.filter(small).flatMap(([, es]) => es);
+    pages = [...all.filter((p) => !small(p)).map(([n, es]) => [n, es, false]), ...(rest.length ? [['Other', rest, true]] : [])];
+  }
+  const names = sheetNames(['Assessment', ...pages.map(([n]) => n), 'Assumptions']);
   return [
     { name: names[0], rows: raw, head: 1, widths: (raw[0] ?? []).map(() => 14), filter: raw[0] ? `A1:${col(raw[0].length - 1)}1` : null },
-    ...vars.map(([n, { entries }], i) => ({ name: names[i + 1], ...variationRows(n, entries, approved) })),
+    ...pages.map(([n, entries, other], i) => ({ name: names[i + 1], ...pivotRows(n, entries, approved, { byHub, other, placed }) })),
     { name: names[names.length - 1], ...assumptionRows(options) },
   ];
 }
