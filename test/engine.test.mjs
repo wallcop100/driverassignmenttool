@@ -534,6 +534,16 @@ test('an emergency PositionType takes the EM driver, an ordinary one does not', 
   assert.equal(pick('B02w'), 'ET-CCR-D-300-1CH-01');
 });
 
+test('an ordinary PositionType that can only take an EM driver is flagged', () => {
+  const types = ctDali('ElementTypeRef,MaxPower(W),CurrentRange,NodeMaxForwardVoltage(fV),Channels\n'
+    + 'ET-CCR-D-1050-1CH-EM-01,50,1.05,55,1\n');
+  const line = (pt) => engine.estimate(engine.buildEstimate(ASSESS_HEAD + `P1,Study,DALI,CG1,${pt},2,1,CC,,1.05,70,23.6\n`, types),
+    { margin: 0.05 })[0].lines[0];
+  assert.equal(line('A05').typeRef, 'ET-CCR-D-1050-1CH-EM-01');
+  assert.equal(line('A05').emIssue, 'A05');
+  assert.equal(line('A05E').emIssue, null);
+});
+
 test('forward voltage alone can drive the count on real-shaped ratings', () => {
   // 5 × 11.8W/35fV cables: 59W fits one 50W... no - but fV is the tighter one,
   // 55fV a node means one cable per node, so it takes three 2CH drivers.

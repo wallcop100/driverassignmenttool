@@ -813,6 +813,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
           <div className="est-tr-sub">Rated {w.maxPowerW} W{w.maxFvV ? ` · ${w.maxFvV} V` : ''} − {spare} · {how}</div>
           {l.forcedIssue && <div className="est-tr-sub est-tr-warn">Forced type not used: {l.forcedIssue}</div>}
           {l.noteIssue && <div className="est-tr-sub est-tr-warn">Driver note not used: {l.noteIssue}</div>}
+          {l.emIssue && <div className="est-tr-sub est-tr-warn">Emergency driver on {l.emIssue}, which is not an E/Em type: check it is meant to be emergency.</div>}
           {others.length > 0 && (
             <details className="est-tr-alt">
               <summary>{others.length} alternative{others.length === 1 ? '' : 's'}</summary>
@@ -974,6 +975,11 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
             <span className={`est-usefor${l.mismatch ? ' bad' : ''}`} tabIndex={0}>
               <Icon name="sticky_note_2" cls="" label="Use With/For" />Use For
             </span>
+          </Tooltip>
+        )}
+        {l.emIssue && (
+          <Tooltip content={[['Emergency driver on an ordinary type', ''], `${l.emIssue} is not an E/Em type but got ${l.typeRef}. Check it is meant to be emergency, or force another type (⋮).`]}>
+            <Icon name="report_problem" cls="est-forced bad" label="Emergency driver on an ordinary type" />
           </Tooltip>
         )}
         {l.noteIssue && (

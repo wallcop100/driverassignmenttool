@@ -27,7 +27,8 @@ const variationOrder = (r) => [r?.powerType === 'CV' ? 0 : r?.powerType === 'CC'
 // The count in one line of arithmetic: what one driver holds, then how many.
 export function workingText(l) {
   const note = l.viaNote ? `Use With/For: ${l.viaNote.col} "${l.viaNote.text}"; ` : '';
-  return note + countText(l) + (l.noteIssue ? `; ${l.noteIssue}` : '');
+  return note + countText(l) + (l.noteIssue ? `; ${l.noteIssue}` : '')
+    + (l.emIssue ? `; emergency driver on ${l.emIssue}, not an E/Em type` : '');
 }
 function countText(l) {
   const w = l.working;
