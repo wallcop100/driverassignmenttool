@@ -237,6 +237,21 @@ export const layoutSection = (items, hubs) => `    // --- CHANGE: hub layout ---
   + `      console.log("Hub " + h.ref + " comes to " + h.params);\n`
   + `    }\n\n`;
 
+export const quantitySection = (items) => `    // --- CHANGE: Element quantities ---\n`
+  + `    const quantities = [\n${json(items)}\n    ];\n`
+  + `    for (const it of quantities) {\n`
+  + `      let row = -1;\n`
+  + `      for (let i = 1; i < data_E.length; i++) {\n`
+  + `        if (String(data_E[i][col_E_Ref]) === it.ref) { row = i; break; }\n`
+  + `      }\n`
+  + `      if (row === -1) {\n`
+  + `        console.log("WARNING: " + it.ref + " not found in Elements - skipped.");\n`
+  + `        continue;\n`
+  + `      }\n`
+  + `      WS_E.getCell(row, col_E_Quantity).setValue(it.quantity);\n`
+  + `      console.log("Quantity of " + it.ref + " is now " + it.quantity);\n`
+  + `    }\n\n`;
+
 export const addSection = (adds) => `    // --- ADD: Elements ---\n`
   + `    const newElements = [\n${json(adds)}\n    ];\n`
   + `    let row_E = data_E.length;\n`

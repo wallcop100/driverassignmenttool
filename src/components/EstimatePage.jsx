@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { listSessions } from '../persist.js';
-import { compareEstimate, ESTIMATE_WARNING, compareDesign, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads, LIMITS, noteTargets, modelPositionTypes } from '../engine.js';
+import { compareEstimate, ESTIMATE_WARNING, compareDesign, hubLock, LOCKS, changeWords, removals, isFeed, estimatePatchRows, filterRequirements, filterValue, PIVOT_COLUMNS, generateEstimatePatch, estimatePatchTypes, isOwnLine, channelClass, channelsOf, isDriverType, resolveSpec, zoneViews, withTrialLoads, LIMITS, noteTargets, modelPositionTypes } from '../engine.js';
 import { effectiveDrivers } from '../state.js';
 import { ratingsOf } from '../typeFaults.js';
 import { openReport } from '../bugReports.js';
@@ -113,22 +113,22 @@ function DesignVsEstimate({ zones, state, dispatch }) {
     );
   }
   const diff = compareDesign(zones, placed);
-  const add = diff.reduce((n, r) => n + Math.max(r.delta, 0), 0);
-  const remove = diff.reduce((n, r) => n + Math.max(-r.delta, 0), 0);
-  const word = (d) => (d > 0 ? `Add ${d}` : d < 0 ? `Remove ${-d}` : 'None');
+  const total = diff.reduce((n, r) => ({ add: n.add + r.add, remove: n.remove + r.remove }), { add: 0, remove: 0 });
+  const locked = zones.filter((z) => hubLock(z.zone, placed));
   return (
     <div className="mt-2 small">
       <button type="button" className="pv-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="est-caret">{open ? '▾' : '▸'}</span>
-        <strong>Design vs estimate</strong>{zones.length > 1 ? ` (${zones.length} hubs)` : ''}: {add || remove ? `add ${add}, remove ${remove}` : 'the DesignDB matches the estimate'}
+        <strong>Design vs estimate</strong>{zones.length > 1 ? ` (${zones.length} hubs)` : ''}: {total.add || total.remove ? changeWords(total).toLowerCase() : locked.length ? 'nothing to patch' : 'the DesignDB matches the estimate'}
+        {locked.length > 0 && ` (${locked.length === zones.length && zones.length === 1 ? 'left alone' : `${locked.length} left alone`}: ${[...new Set(locked.map((z) => LOCKS[hubLock(z.zone, placed)]))].join('; ')})`}
       </button>
       {open && (
         <table className="table table-sm w-auto mt-1 mb-0">
           <thead><tr><th>Driver</th><th className="text-end">Estimate</th><th className="text-end">In DesignDB</th><th>Add / remove</th></tr></thead>
           <tbody>
             {diff.map((r) => (
-              <tr key={r.typeRef} className={r.delta ? '' : 'text-secondary'}>
-                <td>{r.label}</td><td className="text-end">{r.estimate}</td><td className="text-end">{r.design}</td><td>{word(r.delta)}</td>
+              <tr key={r.typeRef} className={r.add || r.remove ? '' : 'text-secondary'}>
+                <td>{r.label}</td><td className="text-end">{r.estimate}</td><td className="text-end">{r.design}</td><td>{changeWords(r)}</td>
               </tr>
             ))}
           </tbody>
@@ -197,7 +197,17 @@ function PatchDialog({ opts, zone, others, perDriver, onPerDriver, onCopy, onClo
   const only = oneHub ?? hubs[0];
   const chosen = !standalone ? estimates
     : estimates.filter((z) => scope === 'all' || (scope === 'one' ? z.zone === only : approved.has(z.zone)));
-  const rows = estimatePatchRows(chosen, { perDriver });
+  const have = api.placedByHub(chosen, Object.fromEntries(others.filter((s) => s.hubText)
+    .flatMap((s) => s.zones.map((h) => [h, s.hubText]))));
+  const rows = estimatePatchRows(chosen, { perDriver, have });
+  const locked = chosen.filter((z) => hubLock(z.zone, have));
+  const gone = removals(chosen, have, opts.rowFilter && Object.values(opts.rowFilter).some((v) => v?.length) ? 'a filter is hiding assessment rows' : null);
+  // removals are opt-in: nothing leaves the design unless ticked here
+  const [removing, setRemoving] = useState(() => new Set());
+  const ticked = gone.filter((r) => r.n && removing.has(r.key));
+  const omit = ticked.flatMap((r) => r.omit);
+  const requantify = ticked.flatMap((r) => r.requantify);
+  const toggleRemove = (key) => setRemoving((p) => { const n = new Set(p); if (!n.delete(key)) n.add(key); return n; });
   const types = estimatePatchTypes(chosen, { model, presets }).length;
   const pick = (v) => { setScope(v); onScope(v); };
   const tick = (key) => setPicked((p) => { const n = new Set(p); if (!n.delete(key)) n.add(key); return n; });
@@ -281,12 +291,31 @@ function PatchDialog({ opts, zone, others, perDriver, onPerDriver, onCopy, onClo
             </tbody>
           </table>
         </div>
+        {(!have || locked.length > 0 || gone.length > 0) && (
+          <div className="est-patch-notes small">
+            {!have && <p className="text-danger">The DesignDB's drivers aren't loaded, so this adds the whole estimate, on top of any already there.</p>}
+            {gone.length > 0 && <>
+              <p>More in the design than the estimate needs. Tick to remove:</p>
+              {gone.map((r) => (
+                <label key={r.key} className="d-block">
+                  <input type="checkbox" disabled={!r.n} checked={!!r.n && removing.has(r.key)} onChange={() => toggleRemove(r.key)} />{' '}
+                  {r.zone}: remove {r.n || r.surplus} × {r.label}
+                  {r.why && <em className="text-secondary"> ({r.n ? `${r.surplus - r.n} stay: ` : 'stays: '}{r.why})</em>}
+                </label>
+              ))}
+            </>}
+            {Object.entries(LOCKS).map(([why, words]) => {
+              const hit = locked.filter((z) => hubLock(z.zone, have) === why).map((z) => z.zone);
+              return hit.length > 0 && <p key={why} className="mb-1">{hit.length} hub{hit.length === 1 ? '' : 's'} left alone, {words}: {hit.join(', ')}</p>;
+            })}
+          </div>
+        )}
         <div className="fd-foot">
           <span className="est-meta">{standalone && scope === 'selected' && !chosen.length ? 'Approve hubs to patch them' : <>
-            {rows.length} row{rows.length === 1 ? '' : 's'}{standalone && ` from ${chosen.length} hub${chosen.length === 1 ? '' : 's'}`} appended, each needing a Ref
+            {rows.length} row{rows.length === 1 ? '' : 's'}{standalone && ` from ${chosen.length} hub${chosen.length === 1 ? '' : 's'}`} appended, each needing a Ref{omit.length + requantify.length > 0 && `, ${omit.length} removed${requantify.length ? `, ${requantify.length} reduced` : ''}`}
             {types > 0 && ` · ${types} driver type${types === 1 ? '' : 's'} added or changed`}</>}</span>
-          <button className="btn btn-sm btn-primary ms-auto" onClick={() => onCopy(generateEstimatePatch(chosen, { perDriver, model, presets }))}
-            disabled={!rows.length}>Copy patch</button>
+          <button className="btn btn-sm btn-primary ms-auto" onClick={() => onCopy(generateEstimatePatch(chosen, { perDriver, model, presets, have, omit, requantify }))}
+            disabled={!rows.length && !ticked.length}>Copy patch</button>
         </div>
       </div>
     </div>
@@ -362,6 +391,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
   const at = Math.min(hubAt, zones.length - 1);
   // stepping, every figure is the shown hub's (JZAJZ7)
   const stepped = canStep && prefs.hubByHub ? zones[at]?.zone : null;
+  const placed = useMemo(() => api.placedByHub(zones), [zones, model]);
   const totals = useMemo(() => {
     const byType = new Map();
     let drivers = 0;
@@ -1508,7 +1538,8 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                   <td>{hubTypes.size === 1 ? <TypePill t={[...hubTypes][0]} /> : null}</td>
                   {showN && <td className="pv-name">{hubTypes.size === 1 ? nameOf([...hubTypes][0]) : null}</td>}
                   {showC && <td />}
-                  <td className="n">{z.drivers}</td><td /><td /><td />
+                  <td className="n">{z.drivers}</td>
+                  <td>{placed?.[z.zone] && <span className="pv-note">{Object.values(placed[z.zone]).reduce((n, t) => n + t.n, 0)} in design{hubLock(z.zone, placed) ? ', left alone' : ''}</span>}</td><td /><td />
                 </tr>
                 {groups.map(({ cg, g, items }) => {
                   const one = items.length === 1 ? items[0] : null;

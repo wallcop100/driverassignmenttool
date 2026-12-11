@@ -131,7 +131,7 @@ export function listSessions() {
   return out.sort((a, b) => (a.key === key ? -1 : b.key === key ? 1 : a.hubRef.localeCompare(b.hubRef)));
 }
 
-export function saveSession(state) {
+export function saveSession(state, hubText = null) {
   if (!state.model) return;
   saveTypes(state.presets);   // shared across every hub of this set
   saveTypeExtras(state);
@@ -146,6 +146,7 @@ export function saveSession(state) {
     layouts: state.layouts,
     forcedTypes: state.forcedTypes,
     approvedHubs: state.approvedHubs,
+    hubText,
     rowFilter: state.rowFilter,
     ownLine: state.ownLine,
     view: state.view,

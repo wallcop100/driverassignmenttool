@@ -7,7 +7,7 @@
 // SheetJS community edition cannot write fills, so the OOXML is written here
 // and only zipped by SheetJS (its CFB container).
 import Papa from 'papaparse';
-import { channelClass, compareDesign, ESTIMATE_WARNING, LIMITS } from './assessment/sizing.js';
+import { changeWords, channelClass, compareDesign, ESTIMATE_WARNING, hubLock, LIMITS, LOCKS } from './assessment/sizing.js';
 
 const n2 = (n) => (n == null ? n : +(+n).toFixed(2));
 
@@ -103,8 +103,10 @@ function pivotRows(name, entries, approved, { byHub = false, other = false, plac
     if (diff.length) {
       rows.push([], [{ v: 'Drivers by type', s: B }, '', '', '', '', '', { v: 'Driver', s: B }, { v: 'Estimate', s: B },
         { v: 'In DesignDB', s: B }, { v: 'Add / remove', s: B }]);
-      for (const { label, estimate: n, design, delta: d } of diff) {
-        rows.push(['', '', '', '', '', '', label, n, design, d > 0 ? `Add ${d}` : d < 0 ? `Remove ${-d}` : 'None']);
+      for (const r of diff) rows.push(['', '', '', '', '', '', r.label, r.estimate, r.design, changeWords(r)]);
+      for (const z of new Set(entries.map((e) => e.z))) {
+        const lock = hubLock(z.zone, placed);
+        if (lock) rows.push(['', '', '', '', '', '', `${hubLabel(z)} left alone: ${LOCKS[lock]}`]);
       }
     }
   } else if (by.size) {
@@ -253,7 +255,7 @@ export function estimateSheets({ assessment, zones, requirements, approved = new
   ];
 }
 
-// Each hub whose drivers differ from what the DesignDB already places there.
+// Each hub whose drivers differ from what the DesignDB already places there, and why any is left alone.
 function designRows(zones, placed) {
   const rows = [[{ v: 'Design vs estimate', s: B }]];
   const widths = [26, 52, 10, 12, 14];
@@ -261,11 +263,11 @@ function designRows(zones, placed) {
     rows.push(['The DesignDB\'s hubs were not loaded, so there is nothing to compare. Attach the DesignDB and export again.']);
     return { rows, widths };
   }
-  const line = ({ label, estimate, design, delta }) => [label, estimate, design, delta > 0 ? `Add ${delta}` : delta < 0 ? `Remove ${-delta}` : 'None'];
+  const line = (r, lock) => [r.label, r.estimate, r.design, lock ? `Left alone: ${LOCKS[lock]}` : changeWords(r)];
   const head = (a) => [a, 'Driver', 'Estimate', 'In DesignDB', 'Add / remove'].map((v) => ({ v, s: B }));
-  const differ = zones.map((z) => [z, compareDesign([z], placed).filter((r) => r.delta)]).filter(([, rs]) => rs.length);
+  const differ = zones.map((z) => [z, compareDesign([z], placed).filter((r) => r.estimate !== r.design)]).filter(([, rs]) => rs.length);
   rows.push(['What the estimate needs against the drivers the DesignDB already places in the same hub.'], [], head(`Hubs that differ: ${differ.length} of ${zones.length}`));
-  for (const [z, rs] of differ) rs.forEach((r, i) => rows.push([i ? '' : hubLabel(z), ...line(r)]));
+  for (const [z, rs] of differ) rs.forEach((r, i) => rows.push([i ? '' : hubLabel(z), ...line(r, hubLock(z.zone, placed))]));
   return { rows, widths, head: 4 };
 }
 

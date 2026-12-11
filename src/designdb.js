@@ -63,10 +63,10 @@ export function typesCsvFromSheets({ ElementTypes = [], Elements = [], Positions
 // told which PositionTypes are hubs; the workbook is not, so a hub is a Position
 // holding a driver Element (a type with outputs, or with parts of its own) or one
 // a fitting names as its secondary power. Keep in step with the overlay.
-const HUB_COLUMNS = ['Ref', 'Kind', 'ContextRef', 'Parameters', 'ContextParameters', 'Quantity', 'TypeRef', 'Name'];
+const HUB_COLUMNS = ['Ref', 'Kind', 'ContextRef', 'Parameters', 'ContextParameters', 'Quantity', 'TypeRef', 'Name', 'Cabled'];
 const isBay = (e) => s(e.TypeRef).startsWith('ET-PSU-ENC');
 
-export function hubsFromSheets({ ElementTypes = [], Elements = [], Positions = [] }) {
+export function hubsFromSheets({ ElementTypes = [], Elements = [], Positions = [], LinksMap = [] }) {
   const all = Elements.filter(live);
   const byRef = new Map(all.map((e) => [s(e.Ref), e]));
   // like #Compositions, taken before the generated _EE rows are dropped
@@ -95,7 +95,11 @@ export function hubsFromSheets({ ElementTypes = [], Elements = [], Positions = [
   }
   const positions = Positions.filter(live);
   const named = new Set(positions.map((p) => s(p.Link_SecondaryPowerRef)).filter(Boolean));
-  const row = (e, Kind) => Object.fromEntries(HUB_COLUMNS.map((c) => [c, c === 'Kind' ? Kind : s(e[c])]));
+  // cabled: a live cable leaves the Element, or one of its parts
+  const from = new Set(LinksMap.filter(live).map((l) => s(l.FromLinkEndContextRef)));
+  for (const c of all) if (s(c.ContextType) === 'Element' && from.has(s(c.Ref))) from.add(s(c.ContextRef));
+  const row = (e, Kind) => ({ ...Object.fromEntries(HUB_COLUMNS.map((c) => [c, c === 'Kind' ? Kind : s(e[c])])),
+    Cabled: from.has(s(e.Ref)) ? '1' : '0' });
   const hubs = {};
   for (const p of positions) {
     const here = inside.get(`Position\t${s(p.Ref)}`) ?? [];
@@ -147,12 +151,12 @@ export const isWorkbook = (file) => /\.xls[xm]$/i.test(file.name);
 // SheetJS is only loaded when somebody drops a workbook, so the CSV path stays light.
 export async function readDesignDb(file) {
   const XLSX = await import('xlsx');
-  const wb = XLSX.read(await file.arrayBuffer(), { sheets: ['ElementTypes', 'Elements', 'Positions', 'PositionTypes', 'Locations'] });
+  const wb = XLSX.read(await file.arrayBuffer(), { sheets: ['ElementTypes', 'Elements', 'Positions', 'PositionTypes', 'Locations', 'LinksMap'] });
   if (!wb.SheetNames.includes('ElementTypes')) {
     throw new Error(`${file.name} has no ElementTypes sheet - is it a DesignDB?`);
   }
   const rows = (n) => (wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n], { defval: '' }) : []);
-  const sheets = { ElementTypes: rows('ElementTypes'), Elements: rows('Elements'), Positions: rows('Positions') };
+  const sheets = { ElementTypes: rows('ElementTypes'), Elements: rows('Elements'), Positions: rows('Positions'), LinksMap: rows('LinksMap') };
   const uom = positionUoms(rows('PositionTypes'));
   return {
     types: typesCsvFromSheets(sheets),

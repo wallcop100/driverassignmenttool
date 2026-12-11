@@ -1,3 +1,4 @@
+import { PLACEHOLDER_REF } from '../core/csv.js';
 import { g, fingerprintCompatible } from './ratings.js';
 import { noteTargets, modelPositionTypes } from './useFor.js';
 
@@ -618,14 +619,72 @@ export const LIMITS = {
   outputs: { label: 'Outputs', blurb: 'Groups that must stay on separate outputs ran out of outputs before the driver ran out of watts.' },
 };
 
+// Why a hub's drivers must not be added to or removed from, or null.
+// A cabled hub is a designed hub: nothing in it is touched.
+export function hubLock(zone, placed) {
+  if (!placed) return null;
+  if (!placed[zone]) return 'nocount';
+  const rows = Object.values(placed[zone]).flatMap((t) => t.rows ?? []);
+  if (rows.some((r) => r.cabled)) return 'cabled';
+  return rows.some((r) => r.cabled === null) ? 'unknown' : null;
+}
+
+export const LOCKS = {
+  cabled: 'drivers are cabled',
+  unknown: "can't tell whether its drivers are cabled (update the overlay)",
+  nocount: "the DesignDB's drivers for it aren't loaded",
+};
+
 // The estimate against the drivers the DesignDB already places in the same hubs, per driver type.
-// placed: { [hub]: { [typeRef]: { label, n } } }. delta > 0 means add, < 0 remove.
+// add and remove are summed hub by hub, and are nothing for a locked hub.
 export function compareDesign(zones, placed) {
   const by = new Map();
-  const row = (t, label) => by.get(t) ?? by.set(t, { typeRef: t, label, estimate: 0, design: 0 }).get(t);
+  const row = (t, label) => by.get(t) ?? by.set(t, { typeRef: t, label, estimate: 0, design: 0, add: 0, remove: 0 }).get(t);
   for (const z of zones) {
-    for (const l of z.lines) row(l.typeRef, `${l.typeRef}${l.name ? ` ${l.name}` : ''}`).estimate += l.count;
-    for (const [t, { label, n }] of Object.entries(placed?.[z.zone] ?? {})) row(t, label).design += n;
+    const here = new Map();
+    const at = (t, label) => here.get(t) ?? here.set(t, { label, d: 0 }).get(t);
+    for (const l of z.lines) {
+      const label = `${l.typeRef}${l.name ? ` ${l.name}` : ''}`;
+      row(l.typeRef, label).estimate += l.count;
+      at(l.typeRef, label).d += l.count;
+    }
+    for (const [t, { label, n }] of Object.entries(placed?.[z.zone] ?? {})) {
+      row(t, label).design += n;
+      at(t, label).d -= n;
+    }
+    if (hubLock(z.zone, placed)) continue;
+    for (const [t, { label, d }] of here) row(t, label)[d > 0 ? 'add' : 'remove'] += Math.abs(d);
   }
-  return [...by.values()].map((r) => ({ ...r, delta: r.estimate - r.design })).sort((a, b) => a.typeRef.localeCompare(b.typeRef));
+  return [...by.values()].sort((a, b) => a.typeRef.localeCompare(b.typeRef));
+}
+
+export const changeWords = ({ add, remove }) => [add && `Add ${add}`, remove && `Remove ${remove}`].filter(Boolean).join(', ') || 'None';
+
+// What a patch may take out: per unlocked hub and type, the drivers over the
+// estimate and the rows that would go. Nothing is taken from a hub with a line
+// that couldn't be sized, nor while a filter hides assessment rows (`blocked`):
+// either way the estimate is short, and the surplus is not real.
+export function removals(zones, placed, blocked = null) {
+  const seen = new Map();
+  for (const hub of Object.values(placed ?? {})) {
+    for (const t of Object.values(hub)) for (const r of t.rows) seen.set(r.ref, (seen.get(r.ref) ?? 0) + 1);
+  }
+  return zones.filter((z) => placed && !hubLock(z.zone, placed)).flatMap((z) => compareDesign([z], placed)
+    .filter((r) => r.remove)
+    .map((r) => {
+      const why = blocked ?? (z.unmatched?.length ? 'the hub has fittings that could not be sized' : null);
+      const omit = [];
+      const requantify = [];
+      let left = r.remove;
+      for (const e of why ? [] : [...placed[z.zone][r.typeRef].rows].reverse()) {
+        // a Ref that names several rows, or none yet, can't be found safely in the sheet
+        if (!left || e.ref === PLACEHOLDER_REF || seen.get(e.ref) > 1) continue;
+        if (e.quantity <= left) omit.push(e.ref);
+        else requantify.push({ ref: e.ref, quantity: e.quantity - left });
+        left -= Math.min(e.quantity, left);
+      }
+      const n = r.remove - (why ? r.remove : left);
+      return { key: `${z.zone}|${r.typeRef}`, zone: z.zone, label: r.label, n, surplus: r.remove, omit, requantify,
+        why: why ?? (left ? 'some rows have a placeholder or repeated Ref' : null) };
+    }));
 }
