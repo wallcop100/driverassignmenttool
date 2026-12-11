@@ -200,6 +200,7 @@ function PatchDialog({ opts, zone, others, perDriver, onPerDriver, onCopy, onClo
   const have = api.placedByHub(chosen, Object.fromEntries(others.filter((s) => s.hubText)
     .flatMap((s) => s.zones.map((h) => [h, s.hubText]))));
   const rows = estimatePatchRows(chosen, { perDriver, have });
+  const patchHubs = new Set(rows.map((r) => r.contextRef)).size;   // hubs with a row to patch, not every hub chosen
   const locked = chosen.filter((z) => hubLock(z.zone, have));
   const gone = removals(chosen, have, opts.rowFilter && Object.values(opts.rowFilter).some((v) => v?.length) ? 'a filter is hiding assessment rows' : null);
   // removals are opt-in: nothing leaves the design unless ticked here
@@ -312,7 +313,7 @@ function PatchDialog({ opts, zone, others, perDriver, onPerDriver, onCopy, onClo
         )}
         <div className="fd-foot">
           <span className="est-meta">{standalone && scope === 'selected' && !chosen.length ? 'Approve hubs to patch them' : <>
-            {rows.length} row{rows.length === 1 ? '' : 's'}{standalone && ` from ${chosen.length} hub${chosen.length === 1 ? '' : 's'}`} appended, each needing a Ref{omit.length + requantify.length > 0 && `, ${omit.length} removed${requantify.length ? `, ${requantify.length} reduced` : ''}`}
+            {rows.length} row{rows.length === 1 ? '' : 's'}{standalone && ` from ${patchHubs} hub${patchHubs === 1 ? '' : 's'}`} appended, each needing a Ref{omit.length + requantify.length > 0 && `, ${omit.length} removed${requantify.length ? `, ${requantify.length} reduced` : ''}`}
             {types > 0 && ` · ${types} driver type${types === 1 ? '' : 's'} added or changed`}</>}</span>
           <button className="btn btn-sm btn-primary ms-auto" onClick={() => onCopy(generateEstimatePatch(chosen, { perDriver, model, presets, have, omit, requantify }))}
             disabled={!rows.length && !ticked.length}>Copy patch</button>
@@ -1155,9 +1156,9 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
   };
 
   const exportCsv = async () => {
-    const rows = [['Hub', 'ElementTypeRef', 'Quantity', 'Fittings', 'Load (W)', 'Limited by']];
+    const rows = [['Hub', 'ElementTypeRef', 'Quantity', 'Fittings', 'Load (W)', 'Limited by', 'Control groups']];
     for (const z of await api.estimate(opts, zone)) {
-      for (const l of z.lines) rows.push([z.zone, l.typeRef, l.count, l.qty, fmt(l.loadW), l.limit]);
+      for (const l of z.lines) rows.push([z.zone, l.typeRef, l.count, l.qty, fmt(l.loadW), l.limit, (l.groupQty ?? []).map(([g]) => g).filter(Boolean).join(', ')]);
     }
     // last, so the header stays the first row for anything that reads this back
     rows.push([], ['NOTE', ESTIMATE_WARNING]);
@@ -1507,7 +1508,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
             <tr>
               <Th col="name">Hub / ControlGroup</Th>
               {showP && <Th col="power" className="n">Total Power</Th>}{showV && <Th col="fv" className="n">Total Forward Voltage</Th>}
-              <Th col="type">Driver Type</Th>{showN && <Th col="dname">Driver Name</Th>}{showC && <Th col="ctl">Control Type</Th>}
+              <Th col="type">Driver Type</Th>{showN && <Th col="dname" className="pv-name">Driver Name</Th>}{showC && <Th col="ctl" className="pv-ct">Control Type</Th>}
               <Th col="count" className="n">Driver Count</Th><th>Flags</th><Th col="limit">Limited By</Th>
               <th className="text-end">
                 {/* the totals are there to check against, not to read every time */}
@@ -1537,7 +1538,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
                   </td>{showP && <td className="n">{fmt(z.loadW)} W</td>}{showV && <td />}
                   <td>{hubTypes.size === 1 ? <TypePill t={[...hubTypes][0]} /> : null}</td>
                   {showN && <td className="pv-name">{hubTypes.size === 1 ? nameOf([...hubTypes][0]) : null}</td>}
-                  {showC && <td />}
+                  {showC && <td className="pv-ct" />}
                   <td className="n">{z.drivers}</td>
                   <td>{placed?.[z.zone] && <span className="pv-note">{Object.values(placed[z.zone]).reduce((n, t) => n + t.n, 0)} in design{hubLock(z.zone, placed) ? ', left alone' : ''}</span>}</td><td /><td />
                 </tr>
