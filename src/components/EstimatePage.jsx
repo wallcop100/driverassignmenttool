@@ -522,7 +522,21 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
   const flash = nudge === 'flash';
   const [agreed, setAgreed] = useState(nudge !== 'confirm');
   const toggle = (set, k) => set((p) => { const n = new Set(p); if (!n.delete(k)) n.add(k); return n; });
-  const shown = (canStep && prefs.hubByHub ? zones.slice(at, at + 1) : zones).filter((z) => !notSized || groupsOf(z).length);
+  // A generated LE position (_GENERATIVE-LEn-m) is one fitting each, so it is one hub row per type, not one per fitting
+  const groupLE = (zs) => {
+    const out = []; const le = new Map();
+    for (const z of zs) {
+      const m = /^_GENERATIVE-(LE[\w-]*?)-\d+$/.exec(z.zone);
+      if (!m) { out.push(z); continue; }
+      if (!le.has(m[1])) { const g = { ...z, zone: `${m[1]} local equipment`, drivers: 0, loadW: 0, lines: [], unmatched: [], n: 0 }; le.set(m[1], g); out.push(g); }
+      const g = le.get(m[1]); g.n++; g.drivers += z.drivers; g.loadW += z.loadW;
+      g.lines.push(...z.lines.map((l) => ({ ...l, key: `${z.zone}|${l.key}` })));
+      g.unmatched.push(...z.unmatched.map((u) => ({ ...u, key: `${z.zone}|${u.key}` })));
+    }
+    for (const g of le.values()) g.zone = `${g.zone} (${g.n} points, one fitting each)`;
+    return out;
+  };
+  const shown = groupLE(canStep && prefs.hubByHub ? zones.slice(at, at + 1) : zones).filter((z) => !notSized || groupsOf(z).length);
   // Total Power / Total Forward Voltage: hidden unless asked for from the header's ⋮
   const showP = !!prefs.pvPower;
   const showV = !!prefs.pvFv;
@@ -1528,7 +1542,7 @@ export default function EstimatePage({ state, dispatch, zone, trial, setTrial })
               <tbody key={z.zone}>
                 <tr className={`pv-hub${approved.has(z.zone) ? ' is-approved' : ''}`}>
                   <td>
-                    {!isEmbedded() && (
+                    {!isEmbedded() && !z.n && (
                       <input type="checkbox" className="form-check-input pv-approve" checked={approved.has(z.zone)}
                         onChange={() => approve([z.zone])} disabled={trying.length > 0}
                         title={trying.length ? 'Stop checking other loads to approve' : 'Approve for the Elements patch'} aria-label={`Approve ${z.zone} for the Elements patch`} />
