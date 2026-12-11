@@ -16,7 +16,7 @@ names and badge. `dat-autodeploy.timer` keeps Connected on Pages' build. The hos
 ## Next
 
 - Assessment patch reconcile (branch `feat/patch-reconcile`): Erik to see screenshots, then PR to
-  `dev` only. Overlay V1.17 (`Cabled`) is not saved to DJ 101681.
+  `dev` only. Overlay V1.17 (`Cabled`) is not saved to DJ 101681; its `Cabled` join was run read-only there on set 110388 (14 of 14 hubs have cabled elements). The full overlay file has not been run.
 - Open reports (`REPORTS_PLAN.md`): EECDB2 and CBEK3X are fixed on branch `fix/dat-reports-1117`
   (not committed yet). Next: PR to `dev`, ship to `main`, then resolve all four reports.
 0. Driver traces (`TRACES_PLAN.md` §9): phases 1–8 done. The app side is on `dev` (PR #52,

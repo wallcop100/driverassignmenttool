@@ -387,6 +387,13 @@ SELECT @CompCsv = '"ParentTypeRef","ChildTypeRef","Quantity","SortOrder"'
   ), @NL) WITHIN GROUP (ORDER BY c.ParentTypeRef, c.SortOrder)
 FROM #Compositions c;
 
+-- Its own table: STRING_AGG cannot hold a subquery. UNION keeps one row per Ref, so the join cannot multiply rows.
+IF OBJECT_ID('tempdb..#Cabled') IS NOT NULL DROP TABLE #Cabled;
+SELECT lm.FromLinkEndContextRef AS Ref INTO #Cabled FROM #LinksMap lm WHERE ISNULL(lm.IsDeleted,'')=''
+UNION
+SELECT c.ContextRef FROM #LinksMap lm JOIN #Elements c ON c.Ref = lm.FromLinkEndContextRef
+WHERE ISNULL(lm.IsDeleted,'')='';
+
 IF OBJECT_ID('tempdb..#ElemCsv') IS NOT NULL DROP TABLE #ElemCsv;
 SELECT x.HubLabel,
   '"Ref","Kind","ContextRef","Parameters","ContextParameters","Quantity","TypeRef","Name","Cabled"'
@@ -400,11 +407,7 @@ SELECT x.HubLabel,
   + '"'+REPLACE(ISNULL(x.TypeRef,''),'"','""')+'",'
   + '"'+REPLACE(ISNULL(x.Name,''),'"','""')+'",'
   -- V1.17: a live cable leaves it or one of its parts, so the tool leaves the hub's drivers alone
-  + '"'+CASE WHEN EXISTS (SELECT 1 FROM #LinksMap lm
-         WHERE ISNULL(lm.IsDeleted,'')=''
-           AND (lm.FromLinkEndContextRef = x.Ref
-                OR lm.FromLinkEndContextRef IN (SELECT c.Ref FROM #Elements c WHERE c.ContextRef = x.Ref)))
-       THEN '1' ELSE '0' END+'"'
+  + '"'+CASE WHEN cb.Ref IS NULL THEN '0' ELSE '1' END+'"'
   ), @NL) AS Csv
 INTO #ElemCsv
 FROM (
@@ -436,6 +439,7 @@ FROM (
   FROM (SELECT DISTINCT Pullzone, ElementRef FROM #DriverAssignmentForm WHERE ISNULL(Pullzone,'')<>'') f
   JOIN #Elements e ON e.Ref = f.ElementRef
 ) x
+LEFT JOIN #Cabled cb ON cb.Ref = x.Ref
 GROUP BY x.HubLabel;
 
 /* ---- 3. the handler -----------------------------------------------------------------
