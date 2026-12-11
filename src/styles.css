@@ -1568,3 +1568,17 @@ body.drawer-open .ck-pip { bottom: calc(var(--drawer-h, 300px) + 8px); }
 .dm-legend { display: flex; flex-wrap: wrap; gap: 14px; padding: 10px 16px; font-size: 12px; color: #475569; align-items: center; }
 .dm-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; }
 .dm-swatch.is-bad { background: #fde2e1; border: 1px solid #e7a19e; }
+
+/* room to scroll the last rows clear of the floating bug button and build badge */
+.drivers-page::after { content: ''; display: block; flex: none; height: 40px; }
+/* phone: drop the descriptive columns so Driver Count is on screen */
+@media (max-width: 600px) {
+  .est-pivot .pv-name, .est-pivot .pv-ct, .est-pivot > * > tr > :nth-last-child(2) { display: none; }
+  .est-pivot th, .est-pivot td { padding-left: 5px; padding-right: 5px; }
+  .est-pivot th, .est-pivot th button { white-space: normal; letter-spacing: 0; text-align: left; }
+  .est-pivot td { font-size: 12px; }
+  .est-pivot .est-pill-type, .est-pivot .pv-note, .est-pivot .pv-flags { white-space: normal; }
+  /* an opened line scrolls inside itself instead of widening the table */
+  .est-pivot .est-rowtable { display: block; overflow-x: auto; max-width: calc(100vw - 90px); }
+  .est-pivot .pv-flags { min-width: 0; }
+}

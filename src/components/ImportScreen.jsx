@@ -137,6 +137,9 @@ export default function ImportScreen({ dispatch, saved, onResume, onDiscard }) {
             })}
           </ul>
 
+          {have.has('assessment') && !have.has('designdb') && (
+            <p className="small text-muted mt-3 mb-0">Add the DesignDB (.xlsx) as well to open the Secondary Power Assessment.</p>
+          )}
           {ready.length > 0 && (
             <div className="d-grid gap-2 mt-3">
               {ready.map((fn) => (
