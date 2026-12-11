@@ -375,9 +375,8 @@ export function compositions() {
 // as-placed size and junction boxes. This is what lets a layout saved by the
 // patch be drawn again with nothing from the session.
 // Embedded, the host sends the one hub's rows; from a DesignDB they come per hub label.
-export function hubRows(hub = null) {
+export function hubRows(hub = null, text = typeof elementText === 'string' ? elementText : elementText?.[hub]) {
   const out = { hub: null, bays: [], elements: {} };
-  const text = typeof elementText === 'string' ? elementText : elementText?.[hub];
   if (!text?.trim()) return out;
   const { rows } = readCsv(text, [], 'Hub rows', true);
   for (const r of rows) {
@@ -390,6 +389,8 @@ export function hubRows(hub = null) {
       name: String(r.Name ?? ''),
       // one row standing for several drivers, as early designs record them
       quantity: Number(r.Quantity) > 0 ? Number(r.Quantity) : 1,
+      // a live cable leaves it (or one of its parts); null from a host that doesn't say
+      cabled: r.Cabled === undefined ? null : String(r.Cabled).trim() === '1',
     };
     if (!row.ref) continue;
     const kind = String(r.Kind ?? 'element').trim().toLowerCase();
@@ -400,22 +401,38 @@ export function hubRows(hub = null) {
   return out;
 }
 
-// The driver types the DesignDB already places in each hub: { [zone]: { [typeRef]: { label, n } } },
-// or null when no hub rows are loaded (CSV only, or a resumed session whose DesignDB wasn't re-read).
-export function placedByHub(zones) {
+// The embedded host's rows for the open hub, to save with its session.
+export const hubText = () => (typeof elementText === 'string' ? elementText : null);
+
+// The drivers the DesignDB already places in each hub:
+// { [zone]: { [typeRef]: { label, n, rows: [{ ref, quantity, cabled }] } } }.
+// A hub whose rows aren't loaded has no entry; null when none are (CSV only, or a
+// resumed session whose DesignDB wasn't re-read). `saved`: { [zone]: CSV } from
+// other hubs' sessions, as the embedded host only ever sends the open one.
+export function placedByHub(zones, saved = {}) {
   const lib = typeInfo();
-  let any = false;
-  const out = Object.fromEntries(zones.map((z) => {
-    const have = {};
-    const { elements } = Object.keys(hubRows(z.zone).elements).length ? hubRows(z.zone) : hubRows(z.hubRef);
-    for (const e of Object.values(elements)) {
-      if (!lib[e.typeRef]) continue;
-      any = true;
-      (have[e.typeRef] ??= { label: `${e.typeRef}${lib[e.typeRef].name ? ` ${lib[e.typeRef].name}` : ''}`, n: 0 }).n += e.quantity;
+  const wrappers = compositions();
+  const isDriver = (t) => !!lib[t] && (/<|OP[.\d]/i.test(lib[t].params) || !!wrappers[t]);
+  const rowsFor = (z) => {
+    const tries = saved[z.zone] ? [hubRows(z.zone, saved[z.zone])] : [hubRows(z.zone), hubRows(z.hubRef)];
+    // the embedded string answers to any name, so its hub row has to be this hub's
+    return tries.find((r) => (r.hub || Object.keys(r.elements).length)
+      && (hubText() === null || !r.hub || !z.hubRef || r.hub.ref === z.hubRef));
+  };
+  const out = {};
+  for (const z of zones) {
+    const found = rowsFor(z);
+    if (!found) continue;
+    const have = out[z.zone] = {};
+    for (const e of Object.values(found.elements)) {
+      // a driver's own parts are not drivers of their own
+      if (!isDriver(e.typeRef) || isDriver(found.elements[e.contextRef]?.typeRef)) continue;
+      const t = have[e.typeRef] ??= { label: `${e.typeRef}${lib[e.typeRef].name ? ` ${lib[e.typeRef].name}` : ''}`, n: 0, rows: [] };
+      t.n += e.quantity;
+      t.rows.push({ ref: e.ref, quantity: e.quantity, cabled: e.cabled });
     }
-    return [z.zone, have];
-  }));
-  return any ? out : null;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // { [elementRef]: Parameters }

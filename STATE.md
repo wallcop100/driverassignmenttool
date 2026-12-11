@@ -1,6 +1,6 @@
 # driverassignmenttool — state
 
-Updated: 2026-12-10
+Updated: 2026-12-11
 
 <!-- Now / Next / Blocked are rewritten in place and never grow. Finish something, delete the
      line. Only Log appends. Format: /srv/projects/FORMAT.md -->
@@ -15,6 +15,8 @@ names and badge. `dat-autodeploy.timer` keeps Connected on Pages' build. The hos
 
 ## Next
 
+- Assessment patch reconcile (branch `feat/patch-reconcile`): Erik to see screenshots, then PR to
+  `dev` only. Overlay V1.16 (`Cabled`) is not saved to DJ 101681.
 - Open reports (`REPORTS_PLAN.md`): EECDB2 and CBEK3X are fixed on branch `fix/dat-reports-1117`
   (not committed yet). Next: PR to `dev`, ship to `main`, then resolve all four reports.
 0. Driver traces (`TRACES_PLAN.md` §9): phases 1–8 done. The app side is on `dev` (PR #52,
@@ -31,6 +33,12 @@ names and badge. `dat-autodeploy.timer` keeps Connected on Pages' build. The hos
 
 
 ## Log
+
+### 2026-12-11 — Assessment patch reconciles with the DesignDB
+
+It appended the whole estimate on top of drivers already there. Now: only the shortfall; removals
+opt-in; a hub with any cabled driver is left alone (Erik). Overlay V1.16 sends `Cabled`; untested
+live, DataJoin session had expired.
 
 - **2026-12-10 (merged, PR #66 → dev 2086ad1):** DJ 101681 redeployed as V1.16 (revisions 103-105) by surgical edits adding Details, Description, InternalNotesText, ExternalNotesText and ExtRef to the type CSV; not yet run on a live page. After review: the matrix and Check Other Load moved under View, the exports under one Export menu, headers show the driver name, and an E/Em PositionType now ranks EM drivers first (an ordinary one still ranks them last, unflagged when EM is the only fit). The local `sysex-overlay-DJ101681.sql` still drifts from live on line numbers; re-copy from `get_datajoin` before the next edit.
 

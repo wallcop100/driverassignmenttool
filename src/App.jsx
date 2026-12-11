@@ -218,7 +218,7 @@ export default function App({ domain = driversDomain }) {
   // it is also where the host gets told the change count (no reducer side effects).
   //
   useEffect(() => {
-    saveSession(state);
+    saveSession(state, api.hubText());
     if (embedded && model) embed.send({ type: embed.topic('dirty'), changeCount: changeCount(state) });
   }, [model, assignments, addedDrivers, state.deletedDrivers, state.fixNodeSyntax, state.prefs, state.presets, state.typeSizes, state.tbc, state.recipes, state.jboxes, state.forcedTypes, state.approvedHubs, state.rowFilter, state.ownLine, state.ruledOut, state.layouts, state.view]);
 
@@ -315,7 +315,7 @@ export default function App({ domain = driversDomain }) {
           {behind && (
             <button className="btn btn-sm btn-warning d-flex align-items-center gap-1"
               title="Load the latest published tool. Your work is saved and comes back."
-              onClick={() => { saveSession(stateRef.current); window.location.replace(embed.freshUrl(window.location.href)); }}>
+              onClick={() => { saveSession(stateRef.current, api.hubText()); window.location.replace(embed.freshUrl(window.location.href)); }}>
               <span className="material-icons small-icon">refresh</span>Reload tool
             </button>
           )}

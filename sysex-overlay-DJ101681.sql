@@ -1,4 +1,5 @@
 -- SysEx Overlay - Lighting Interactive Driver Assignment --
+-- V1.16 -- (NOT YET SAVED to DJ 101681. Adds Cabled to the hub Element rows.)
 -- V1.15 -- (DJ 101681: revision 102, 2026-11-17. V1.15 adds Unit_ControlAddressCount and the +ve/-ve/MAX
 --          SecondaryPowerNodes to the assessment, as DJ 100874 sends them, so tunable fittings are flagged embedded.
 -- V1.14 -- (DJ 101681: saved as revision 97, 2026-10-27; V1.13 was revision 92. V1.14 adds the PositionType's UoM to the
@@ -20,7 +21,7 @@ DECLARE @ToolPath         AS varchar(200) = '/driverassignmenttool/api/';
 DECLARE @DataVersion      AS varchar(50)  = '';           -- blank = @SystemSetID. See notes.
 -- Sent in dat:init. The tool compares it with the version it was built against and
 -- tells the user to update this overlay when they differ - bump it on every save.
-DECLARE @OverlayVersion   AS varchar(20)  = '1.15';
+DECLARE @OverlayVersion   AS varchar(20)  = '1.16';
 
 -- SysEx Overlay - Lighting - Driver Assignment Tool. Puts a launcher on every
 -- PSU-HUB position. Design rationale and load-bearing gotchas (setup order,
@@ -388,7 +389,7 @@ FROM #Compositions c;
 
 IF OBJECT_ID('tempdb..#ElemCsv') IS NOT NULL DROP TABLE #ElemCsv;
 SELECT x.HubLabel,
-  '"Ref","Kind","ContextRef","Parameters","ContextParameters","Quantity","TypeRef","Name"'
+  '"Ref","Kind","ContextRef","Parameters","ContextParameters","Quantity","TypeRef","Name","Cabled"'
 + @NL + STRING_AGG(CONVERT(varchar(max),
     '"'+REPLACE(x.Ref,'"','""')+'",'
   + '"'+x.Kind+'",'
@@ -397,7 +398,13 @@ SELECT x.HubLabel,
   + '"'+REPLACE(ISNULL(x.ContextParameters,''),'"','""')+'",'
   + '"'+ISNULL(CONVERT(varchar(20),x.Quantity),'')+'",'
   + '"'+REPLACE(ISNULL(x.TypeRef,''),'"','""')+'",'
-  + '"'+REPLACE(ISNULL(x.Name,''),'"','""')+'"'
+  + '"'+REPLACE(ISNULL(x.Name,''),'"','""')+'",'
+  -- V1.16: a live cable leaves it or one of its parts, so the tool leaves the hub's drivers alone
+  + '"'+CASE WHEN EXISTS (SELECT 1 FROM #LinksMap lm
+         WHERE ISNULL(lm.IsDeleted,'')=''
+           AND (lm.FromLinkEndContextRef = x.Ref
+                OR lm.FromLinkEndContextRef IN (SELECT c.Ref FROM #Elements c WHERE c.ContextRef = x.Ref)))
+       THEN '1' ELSE '0' END+'"'
   ), @NL) AS Csv
 INTO #ElemCsv
 FROM (

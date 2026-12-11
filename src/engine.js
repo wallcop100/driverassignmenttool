@@ -6,7 +6,7 @@ import { readCsv, sameRefs, outRef, PLACEHOLDER_REF } from './core/csv.js';
 import { BANNED_NODE, fixNodeName, bannedNodes } from './core/nodes.js';
 import {
   script, header, json, linkSection, deleteSection, layoutSection, addSection,
-  sweepSection, LINK_COLS, ELEM_COLS, LAYOUT_COLS, CLEAR,
+  sweepSection, quantitySection, LINK_COLS, ELEM_COLS, LAYOUT_COLS, CLEAR,
 } from './core/patch.js';
 
 export { sameRefs, outRef, PLACEHOLDER_REF } from './core/csv.js';
@@ -17,8 +17,8 @@ import { parseAssessment } from './assessment/requirements.js';
 import { estimateModel } from './assessment/index.js';
 export { parseAssessment } from './assessment/requirements.js';
 export { noteTargets, modelPositionTypes } from './assessment/useFor.js';
-import { ESTIMATE_WARNING, fpKey, isLocal, sum, isEmergency, pickType, estimate } from './assessment/sizing.js';
-export { ESTIMATE_WARNING, PICK_BY, channelClass, channelsOf, setsOf, widthOf, isOwnLine, packLine, isFeed, planFromRequirements, PIVOT_COLUMNS, filterValue, filterRequirements, designPerFitting, linkParts, withTrialLoads, estimate, LIMITS, compareDesign } from './assessment/sizing.js';
+import { ESTIMATE_WARNING, fpKey, isLocal, sum, isEmergency, pickType, estimate, hubLock } from './assessment/sizing.js';
+export { ESTIMATE_WARNING, PICK_BY, channelClass, channelsOf, setsOf, widthOf, isOwnLine, packLine, isFeed, planFromRequirements, PIVOT_COLUMNS, filterValue, filterRequirements, designPerFitting, linkParts, withTrialLoads, estimate, LIMITS, compareDesign, hubLock, LOCKS, changeWords, removals } from './assessment/sizing.js';
 
 // Only the signature columns are required - everything else is read defensively,
 // so adding columns to future CSVs (or dropping optional ones) won't break old
@@ -1146,10 +1146,17 @@ function driverNames(l) {
 }
 
 // The Elements rows an estimate patch appends - also what the patch dialog previews.
-export function estimatePatchRows(estimates, { perDriver = false } = {}) {
+// have: placedByHub's result. Only the shortfall is appended, and nothing to a locked hub.
+export function estimatePatchRows(estimates, { perDriver = false, have = null } = {}) {
   // Same as the assignment path: the hub is usually a Position but does not have
   // to be one, and at estimate stage there is no host context at all to ask.
-  return (estimates || []).flatMap((z) => z.lines.flatMap((l) => {
+  return (estimates || []).filter((z) => !hubLock(z.zone, have)).flatMap((z) => {
+    const left = Object.fromEntries(Object.entries(have?.[z.zone] ?? {}).map(([t, v]) => [t, v.n]));
+    return z.lines.flatMap((l) => {
+    // shortcut: the drivers already there are taken to be the first of each line's, not matched by Name
+    const used = Math.min(left[l.typeRef] ?? 0, l.count);
+    if (used) left[l.typeRef] -= used;
+    if (used && used === l.count) return [];
     const row = (name, quantity) => ({
       ref: PLACEHOLDER_REF,
       name,
@@ -1163,9 +1170,10 @@ export function estimatePatchRows(estimates, { perDriver = false } = {}) {
       ].filter(Boolean).join(' · '),
     });
     return perDriver
-      ? driverNames(l).map((n) => row(n, 1))
-      : [row(cgName(l.groupQty ?? []), l.count)];
-  }));
+      ? driverNames(l).slice(used).map((n) => row(n, 1))
+      : [row(cgName(l.groupQty ?? []), l.count - used)];
+    });
+  });
 }
 
 // Driver types defined from the estimate: every edit and every new type, used or
@@ -1178,11 +1186,14 @@ export const estimatePatchTypes = (_estimates, { model, presets } = {}) => {
 export function generateEstimatePatch(estimates, patchOpts = {}) {
   const adds = estimatePatchRows(estimates, patchOpts);
   const types = estimatePatchTypes(estimates, patchOpts).map(typeRow);
+  const { omit = [], requantify = [] } = patchOpts;
   const warn = `// ${ESTIMATE_WARNING}\n`;
-  if (!adds.length && !types.length) return warn + script('');
+  if (!adds.length && !types.length && !omit.length && !requantify.length) return warn + script('');
   return warn + script(`${types.length ? header(TYPE_SHEET, 'ET', TYPE_COLS, V46_COLS) : ''}`
-    + `${adds.length ? header(ELEMENT_SHEET, 'E', ELEM_COLS) : ''}\n`
-    + `${types.length ? typeSection(types) : ''}${adds.length ? addSection(adds) : ''}`);
+    + `${omit.length ? header('LinksMap', 'X', LINK_COLS) : ''}`
+    + `${adds.length || omit.length || requantify.length ? header(ELEMENT_SHEET, 'E', ELEM_COLS) : ''}\n`
+    + `${types.length ? typeSection(types) : ''}${omit.length ? deleteSection(omit, []) : ''}`
+    + `${requantify.length ? quantitySection(requantify) : ''}${adds.length ? addSection(adds) : ''}`);
 }
 
 export function generatePatchScript(model, assignments, addedDrivers, presets, context) {
